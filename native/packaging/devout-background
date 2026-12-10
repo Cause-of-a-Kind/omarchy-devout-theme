@@ -1,0 +1,16 @@
+#!/bin/sh
+# No wallpaper changes: open the current theme's picker only.
+set -eu
+fail() { printf '%s\n' 'devout-background: cannot determine current theme' >&2; exit 1; }
+# Preserve trailing newlines with a sentinel so ambiguous output is rejected.
+raw=$(timeout 10 omarchy theme current && printf '.終') || fail
+raw=${raw%.終}
+# Accept exactly one line, optionally ending in one newline.
+theme=${raw%"
+"}
+case "$theme" in ''|*"
+"*|*""*) fail ;; esac
+case "$theme" in
+  [Dd][Ee][Vv][Oo][Uu][Tt]) exec "$HOME/.local/bin/devout-open" ;;
+  *) exec omarchy menu toggle background ;;
+esac

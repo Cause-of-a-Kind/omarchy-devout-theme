@@ -1,0 +1,54 @@
+name: Native build and tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arch-native:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build and Qt dependencies
+        run: |
+          pacman -Syu --noconfirm --needed qt6-base qt6-declarative qt6-wayland ttf-liberation gcc make git
+          useradd --create-home --user-group builder
+          install -d -o builder -g builder "$RUNNER_TEMP/devout-ci"
+          install -d -m 700 -o builder -g builder "$RUNNER_TEMP/devout-ci/runtime"
+      - name: Build package and run all four native suites
+        shell: bash
+        run: |
+          # Non-root execution is required for both makepkg and permission-error regressions.
+          runuser -u builder -- env \
+            HOME=/home/builder \
+            TMPDIR="$RUNNER_TEMP/devout-ci" \
+            XDG_RUNTIME_DIR="$RUNNER_TEMP/devout-ci/runtime" \
+            QT_QPA_PLATFORM=offscreen \
+            QT_QPA_PLATFORMTHEME= \
+            QT_QUICK_BACKEND=software \
+            QT_FATAL_WARNINGS=1 \
+            DEVOUT_TEST_THEME="$GITHUB_WORKSPACE" \
+            DEVOUT_RENDERER_ARTIFACTS="$RUNNER_TEMP/devout-ci/rendered-fixtures" \
+            bash "$GITHUB_WORKSPACE/native/scripts/build-package.sh" "$RUNNER_TEMP/devout-ci/release"
+      - name: Retain verified build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: devout-arch-x86_64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/devout-ci/release/*.pkg.tar.zst
+            ${{ runner.temp }}/devout-ci/release/*.tar.gz
+            ${{ runner.temp }}/devout-ci/release/SOURCE.sha256
+            ${{ runner.temp }}/devout-ci/release/PACKAGES.sha256

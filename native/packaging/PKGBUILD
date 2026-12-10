@@ -1,0 +1,44 @@
+# Native application package built from a pinned local source archive.
+# The release builder computes this digest from the exact staged source bundle.
+pkgname=devout
+pkgver=0.2.1
+pkgrel=1
+url='https://github.com/Cause-of-a-Kind/omarchy-devout-theme'
+pkgdesc='Native wallpaper and words editor for the separately installed Devout theme'
+arch=('x86_64' 'aarch64')
+license=('MIT' 'OFL-1.1')
+# Ship the stripped application only, not local-path-bearing debug symbols.
+options=('!debug')
+depends=('qt6-base>=6.12' 'qt6-declarative>=6.12' 'qt6-wayland>=6.12' 'ttf-liberation' 'glibc' 'gcc-libs')
+makedepends=('gcc' 'make')
+optdepends=('omarchy: optional desktop bar and background shortcut integration')
+source=("devout-$pkgver.tar.gz")
+sha256sums=("${DEVOUT_SOURCE_SHA256:?Use native/scripts/build-package.sh to stage and pin local sources}")
+
+build() {
+  mkdir -p "$srcdir/build"
+  cd "$srcdir/build"
+  qmake6 "$srcdir/devout-$pkgver/native/devout.pro" CONFIG+=release
+  make
+}
+
+check() {
+  local suite
+  for suite in renderer store controller integration; do
+    mkdir -p "$srcdir/test-$suite"
+    cd "$srcdir/test-$suite"
+    qmake6 "$srcdir/devout-$pkgver/native/tests/$suite-tests.pro"
+    make
+    env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen \
+      QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software QT_FATAL_WARNINGS=1 ./$suite-tests
+  done
+}
+
+package() {
+  local base="$srcdir/devout-$pkgver/native/packaging"
+  install -Dm755 "$srcdir/build/devout" "$pkgdir/usr/bin/devout"
+  install -Dm644 "$base/org.coak.Devout.desktop" "$pkgdir/usr/share/applications/org.coak.Devout.desktop"
+  install -Dm644 "$base/org.coak.Devout.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/org.coak.Devout.svg"
+  install -Dm644 "$base/LICENSE" "$pkgdir/usr/share/licenses/devout/LICENSE"
+  install -Dm644 "$base/OFL.txt" "$pkgdir/usr/share/licenses/devout/OFL.txt"
+}

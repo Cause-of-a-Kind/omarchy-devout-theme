@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Devout
+Comment=Wallpaper & words for the Devout Omarchy theme
+Exec=devout
+Icon=org.coak.Devout
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupNotify=true
+StartupWMClass=org.coak.Devout

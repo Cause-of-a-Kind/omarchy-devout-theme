@@ -1,0 +1,6 @@
+<RCC><qresource prefix="/integration">
+<file alias="manifest.json">packaging/plugin.json</file>
+<file alias="BarWidget.qml">packaging/BarWidget.qml</file>
+<file alias="devout-open">packaging/devout-open</file>
+<file alias="devout-background">packaging/devout-background</file>
+</qresource></RCC>

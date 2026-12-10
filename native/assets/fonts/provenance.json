@@ -1,0 +1,15 @@
+{
+  "commit": "746f7045dba52d47cdca9c0aadc1a961eb860aa7",
+  "files": [
+    {
+      "file": "CinzelDecorative-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/746f7045dba52d47cdca9c0aadc1a961eb860aa7/ofl/cinzeldecorative/CinzelDecorative-Regular.ttf",
+      "sha256": "5b862be329103ad287a10f0a53e27a40e8cc519999253f1a0223e2dc330b10b8"
+    },
+    {
+      "file": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/746f7045dba52d47cdca9c0aadc1a961eb860aa7/ofl/cinzeldecorative/OFL.txt",
+      "sha256": "1e5d6660366ddcfca4f2fc10e2acfba9fa4d97d40aec80d7dbfd41d730a420ae"
+    }
+  ]
+}

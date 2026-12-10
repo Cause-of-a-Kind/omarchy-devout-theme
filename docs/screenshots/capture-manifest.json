@@ -1,0 +1,50 @@
+{
+    "backend_calls": 0,
+    "capture": "QQuickWindow::grabWindow; embedded production Main.qml; offscreen software",
+    "fixture_state_unchanged": true,
+    "outputs": [
+        {
+            "bytes": 255980,
+            "file": "companion.png",
+            "height": 1080,
+            "sha256": "9f06b0e40c645807f76b4a682811dab12dc9c5ddbd14ffeb8dc22ad23faa0bfa",
+            "width": 1280
+        },
+        {
+            "bytes": 704674,
+            "file": "clouds-quote.png",
+            "height": 810,
+            "sha256": "72a0e118fb3c533f4942cbecc85b24557d11281467ccee0211085f8b22774773",
+            "width": 1440
+        },
+        {
+            "bytes": 489169,
+            "file": "redeemer-quote.png",
+            "height": 810,
+            "sha256": "c354f2b2ff3da385d40973f428ab78f56cf52b6074fc9d1182cceeff772b7bbb",
+            "width": 1440
+        },
+        {
+            "bytes": 791697,
+            "file": "thorns-quote.png",
+            "height": 810,
+            "sha256": "5ebf09da42d219aa23071e1d21d403e29c4df94b6b6d630c26a7196790e3cc90",
+            "width": 1440
+        },
+        {
+            "bytes": 1119119,
+            "file": "theme-overview.png",
+            "height": 1296,
+            "sha256": "1ee8b57d9fddbf7538bd529f1710d1d4a2cdc4784be2b887adcf824bcdcec49e",
+            "width": 1440
+        }
+    ],
+    "preview_matches_native_renderer": true,
+    "qt": "6.12.0",
+    "source_artwork_unchanged": true,
+    "source_sha256": {
+        "scenes/clouds.png": "d3039f68252dce2367f8bb9a2cef60639a3e21ba275b1672e4189e72c0c3599e",
+        "scenes/redeemer.png": "1ffdc86070152bf2f54f06b0718ee2ec9bdc2aaf64b775dbfd924e1483e938a6",
+        "scenes/thorns.png": "d0cc306fd1e64319c13392904124c8e1a6028399a7c0866cb6eb918352ab42c1"
+    }
+}

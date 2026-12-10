@@ -1,0 +1,26 @@
+[
+  {
+    "id": "clouds",
+    "title": "Above the Clouds",
+    "file": "scenes/clouds.png",
+    "text_color": "#FFF5DD",
+    "quote_position": "left",
+    "quote_style": "devout-gold"
+  },
+  {
+    "id": "redeemer",
+    "title": "Majesty in the Storm",
+    "file": "scenes/redeemer.png",
+    "text_color": "#F4F4F4",
+    "quote_position": "left",
+    "quote_style": "devout-storm"
+  },
+  {
+    "id": "thorns",
+    "title": "Crown of Thorns",
+    "file": "scenes/thorns.png",
+    "text_color": "#F4F4F4",
+    "quote_position": "left",
+    "quote_style": "devout-monochrome"
+  }
+]

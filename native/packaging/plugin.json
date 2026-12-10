@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "coak.devout",
+  "name": "Devout",
+  "version": "0.2.0",
+  "author": "Cause of a Kind",
+  "license": "MIT",
+  "description": "Open the local Devout wallpaper and words picker.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "qml/BarWidget.qml"},
+  "barWidget": {
+    "displayName": "Devout",
+    "description": "Devout wallpaper & words",
+    "category": "Personalization",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

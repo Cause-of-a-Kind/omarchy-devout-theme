@@ -1,0 +1,5 @@
+*.png binary
+*.ttf binary
+# Preserve verbatim third-party license text, including upstream whitespace.
+native/assets/fonts/OFL.txt -whitespace
+native/packaging/OFL.txt -whitespace

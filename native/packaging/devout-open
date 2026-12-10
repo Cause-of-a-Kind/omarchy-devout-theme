@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fixed argv only: the stock focus helper evaluates the launch command.
+exec omarchy-launch-or-focus 'org[.]coak[.]Devout' 'devout'

@@ -1,0 +1,37 @@
+# Local build and package outputs
+/build/
+/dist/
+/releases/
+*.o
+*.a
+*.so
+*.pkg.tar.*
+*.tar.gz
+Makefile
+.qmake.stash
+moc_*.cpp
+qrc_*.cpp
+moc_predefs.h
+*.moc
+
+# Development tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.cache/
+
+# Never publish personal configuration, runtime state, or recovery evidence
+.env
+.env.*
+state.json
+runtime.json
+/generated/
+/backups/
+/verification/
+/local/
+
+# Private implementation handoffs, not project documentation
+/native/PORT_CONTRACT.md
+/native/PACKAGING_CONTRACT.md
+/PUBLIC_RELEASE_BLOCKERS.md
