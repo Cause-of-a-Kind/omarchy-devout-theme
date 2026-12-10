@@ -47,8 +47,5 @@ jobs:
           name: devout-arch-x86_64
           if-no-files-found: error
           retention-days: 14
-          path: |
-            ${{ runner.temp }}/devout-ci/release/*.pkg.tar.zst
-            ${{ runner.temp }}/devout-ci/release/*.tar.gz
-            ${{ runner.temp }}/devout-ci/release/SOURCE.sha256
-            ${{ runner.temp }}/devout-ci/release/PACKAGES.sha256
+          # One directory avoids host/container path remapping across multiline globs.
+          path: ${{ runner.temp }}/devout-ci/release/
