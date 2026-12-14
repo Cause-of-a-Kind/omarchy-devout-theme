@@ -54,20 +54,24 @@ class NativePackageTests(unittest.TestCase):
                     members = archive.getmembers()
                     names = [m.name for m in members]
                     self.assertFalse(any('/companion/' in n for n in names), names)
-                    self.assertTrue(all(n.startswith('devout-0.2.1') for n in names))
+                    self.assertTrue(all(n.startswith('devout-0.2.2') for n in names))
                     for name in ('CinzelDecorative-Regular.ttf', 'OFL.txt', 'provenance.json'):
                         rel = 'native/assets/fonts/' + name
-                        data = archive_bytes(archive, 'devout-0.2.1/' + rel)
+                        data = archive_bytes(archive, 'devout-0.2.2/' + rel)
                         self.assertEqual(data, (ROOT / rel).read_bytes())
-                    qrc = archive_bytes(archive, 'devout-0.2.1/native/renderer.qrc')
+                    for rel in ('native/update.h', 'native/update.cpp', 'native/tests/test_update.cpp', 'native/tests/update-tests.pro'):
+                        self.assertEqual(archive_bytes(archive, 'devout-0.2.2/' + rel), (ROOT / rel).read_bytes())
+                    recipe = archive_bytes(archive, 'devout-0.2.2/native/packaging/PKGBUILD')
+                    self.assertIn(b'for suite in renderer store controller integration update;', recipe)
+                    qrc = archive_bytes(archive, 'devout-0.2.2/native/renderer.qrc')
                     self.assertNotIn(b'companion', qrc)
                     for member in members:
                         self.assertEqual((member.uid, member.gid, member.mtime), (0, 0, 0))
                         self.assertEqual(member.mode, 0o755 if member.isdir() else 0o644)
-                    manifest = archive_bytes(archive, 'devout-0.2.1/SOURCE-MANIFEST.sha256').decode()
+                    manifest = archive_bytes(archive, 'devout-0.2.2/SOURCE-MANIFEST.sha256').decode()
                     for line in manifest.splitlines():
                         digest, rel = line.split('  ', 1)
-                        self.assertEqual(hashlib.sha256(archive_bytes(archive, 'devout-0.2.1/' + rel)).hexdigest(), digest)
+                        self.assertEqual(hashlib.sha256(archive_bytes(archive, 'devout-0.2.2/' + rel)).hexdigest(), digest)
                     self.assertFalse(any(n.endswith(('.pyc', 'state.json')) for n in names))
             self.assertEqual(archives[0], archives[1], 'Source archive depends on timestamps or modes')
 

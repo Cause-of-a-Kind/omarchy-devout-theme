@@ -33,16 +33,16 @@ Background inputs and attribution are documented in [SOURCES.md](SOURCES.md). Th
 
 ### Prebuilt Arch/Omarchy package
 
-The initial release provides an **x86_64** Arch package, built against **Qt 6.12**. Use an up-to-date Omarchy/Arch system. Qt/Wayland and Liberation-font dependencies are declared in the package; this is one executable using shared system libraries, not a fully static Linux binary. Bar integration targets **Lua Hyprland + Omarchy's Quickshell**, not older Waybar configurations.
+The release provides an **x86_64** Arch package, built against **Qt 6.12**. Use an up-to-date Omarchy/Arch system. Qt/Wayland and Liberation-font dependencies are declared in the package; this is one executable using shared system libraries, not a fully static Linux binary. Bar integration targets **Lua Hyprland + Omarchy's Quickshell**, not older Waybar configurations.
 
-Download the package and checksum from [the release](https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/tag/v0.2.1), or use:
+Download the package and checksum from [the release](https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/tag/v0.2.2), or use:
 
 ```sh
-release=https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/download/v0.2.1
-curl -fLO "$release/devout-0.2.1-1-x86_64.pkg.tar.zst"
+release=https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/download/v0.2.2
+curl -fLO "$release/devout-0.2.2-1-x86_64.pkg.tar.zst"
 curl -fLO "$release/SHA256SUMS"
 sha256sum --ignore-missing -c SHA256SUMS && \
-  sudo pacman -U ./devout-0.2.1-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./devout-0.2.2-1-x86_64.pkg.tar.zst
 ```
 
 If required dependencies are missing, install them from Arch's repositories:
@@ -58,6 +58,21 @@ devout
 ```
 
 There is no `curl | sh` bootstrap and no AUR listing at present. Package installation does not apply a wallpaper, install hooks, or rewrite desktop configuration.
+
+### Update the companion
+
+The updater is included starting with **v0.2.2**. For v0.2.1 or earlier, close the editor and install the v0.2.2 package with the commands above once; future upgrades can use these commands. Your existing quotes, theme, and cross integration are preserved; integration does not need reinstalling.
+
+```sh
+devout update --check              # stable channel, read-only check
+devout update                      # show target version; ask before installing
+devout update --check --prerelease # explicitly include prereleases
+devout update --prerelease         # opt in to installing a prerelease
+```
+
+Stable is the default; if GitHub confirms that no stable release exists, Devout says so rather than calling it up to date. v0.2.2 is a stable-channel release; the earlier v0.2.1 release remains a prerelease. No GitHub login or `gh` command is needed. Checks never download packages or ask for privilege. Installation requires a real terminal and an explicit yes (default **No**), then runs `sudo pacman -U` with pacman's own confirmation. Installed package versions include the Arch package release (`pkgrel`); older packages are not installed.
+
+The updater checks the exact architecture/package name, release checksums, optional GitHub asset digests, package metadata, and installed version after success. HTTPS uses normal system certificate trust. SHA256SUMS from the same release detects corruption; it is **not an independent publisher signature**. Errors such as network failures and GitHub rate limits return failure, not “up to date.” Only the native companion package is updated: the theme's Git checkout, quotes, generated wallpapers, and optional integration configuration are not updated by this command. No automatic update checks run when opening the editor.
 
 ### Add the cross icon and background shortcuts
 
@@ -89,6 +104,8 @@ Choose scenes **in Devout** to retain the selected quote and footer. Other manua
 4. Click **Apply wallpaper** when the saved preview is ready.
 
 **Apply is disabled for unsaved edits or an invalid/updating preview.** Opening the editor, changing scenes, typing, saving, or removing a library entry never applies a wallpaper automatically.
+
+Quote compositions match the monitor containing the editor, including display scaling. The photograph is reframed before text is placed, and preview and Apply use the same dimensions, avoiding text clipped by crop-to-fill on 16:10 laptops. After upgrading, reopen Devout and apply the quote wallpaper again to regenerate it. Omarchy still uses one global background: displays with different aspect ratios can crop that shared image differently.
 
 The library has stacked **Add quote** and **Remove** controls. Presets and custom entries can be removed from the picker. Version is a free-form attribution label (for example KJV or WEB), not an automatic translation or verification service. Drop caps use a two-line treatment; ordinary text is available per entry. Image-only output is an exact byte copy of its clean scene.
 

@@ -15,6 +15,8 @@ public:
     static QStringList footerPresets();
     static void validateFooter(const QString &text, const QSize &size = QSize(3840,2160));
     static QJsonObject layout(const QSize &size, const QJsonObject &quote, const QString &style);
-    static QImage render(const QImage &source, const QJsonObject &quote, const QString &style, const QString &footer);
+    static QImage render(const QImage &source, const QJsonObject &quote,
+                         const QString &style, const QString &footer,
+                         const QSize &target = QSize());
 };
 }

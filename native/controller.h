@@ -3,9 +3,12 @@
 #include <QFutureWatcher>
 #include <QMutex>
 #include <QObject>
+#include <QPointer>
 #include <QQuickImageProvider>
+#include <QScreen>
 #include <QThreadPool>
 #include <QTimer>
+#include <QWindow>
 #include <optional>
 namespace Devout {
 class PreviewProvider : public QQuickImageProvider {
@@ -37,6 +40,7 @@ class Controller : public QObject {
   Q_PROPERTY(QString status READ status NOTIFY changed)
   Q_PROPERTY(QString previewUrl READ previewUrl NOTIFY changed)
   Q_PROPERTY(QString confirmation READ confirmation NOTIFY changed)
+  Q_PROPERTY(QString targetDescription READ targetDescription NOTIFY changed)
   QJsonObject savedQuote_;
   Store store;
   QString backend_, backgroundLink_;
@@ -44,7 +48,8 @@ class Controller : public QObject {
                   savedFooter_, status_, url_, confirmation_, pendingAction_,
                   pendingQuote_;
   bool dropcap_ = true, dirty_ = false, footerDirty_ = false, valid_ = false,
-       closing_ = false, running_ = false, uncertain_ = false;
+       closing_ = false, running_ = false, uncertain_ = false,
+       applying_ = false;
   QString uncertainMessage_;
   mutable QString stateError_;
   mutable QVariantList cachedQuotes_;
@@ -57,6 +62,7 @@ class Controller : public QObject {
     quint64 generation;
     QString scene, footer;
     QJsonObject quote;
+    QSize target;
   };
   struct Result {
     quint64 generation;
@@ -67,6 +73,14 @@ class Controller : public QObject {
   std::optional<Job> pending;
   QFutureWatcher<Result> watcher;
   PreviewProvider *provider_ = nullptr;
+  QPointer<QWindow> window_;
+  QPointer<QScreen> targetScreen_;
+  QList<QMetaObject::Connection> screenConnections_, windowConnections_;
+  bool windowBound_ = false;
+  QSize detectedTarget() const;
+  bool targetCurrent() const;
+  void refreshTarget();
+  bool eventFilter(QObject *, QEvent *) override;
   void invalidate();
   void launch(Job);
   void schedule();
@@ -83,6 +97,9 @@ public:
                       QString backend = "omarchy",
                       QString backgroundLink = QString());
   ~Controller() override;
+  void setTargetSize(QSize);
+  void attachWindow(QWindow *);
+  QString targetDescription() const;
   void setProvider(PreviewProvider *p) { provider_ = p; }
   QVariantList sceneList() const;
   QVariantList quoteList() const;

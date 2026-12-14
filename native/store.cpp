@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QImageReader>
 #include <QProcess>
 #include <QSaveFile>
 #include <QUuid>
@@ -280,12 +281,18 @@ QPair<QJsonObject, QString> Store::source(QString id) const {
 QByteArray Store::fingerprint(QString scene, QJsonObject q,
                               QString footer) const {
   auto src = source(scene);
+  const auto dimensions =
+      targetSize == QSize() ? QImageReader(src.second).size() : targetSize;
   return QCryptographicHash::hash(
              bytes(src.second) +
                  QJsonDocument(
                      QJsonArray{src.first, q,
                                 q.isEmpty() ? QJsonValue() : QJsonValue(footer),
-                                "devout-qt-native-v1"})
+                                "devout-qt-native-v2-monitor",
+                                q.isEmpty() ? QJsonValue()
+                                            : QJsonValue(QJsonArray{
+                                                  dimensions.width(),
+                                                  dimensions.height()})})
                      .toJson(QJsonDocument::Compact),
              QCryptographicHash::Sha256)
       .toHex();
@@ -304,7 +311,7 @@ QImage Store::renderDraft(QString scene, QJsonObject q, QString footer) const {
   if (image.isNull())
     fail("Cannot decode scene image");
   return QuoteRenderer::render(image, q, src.first["quote_style"].toString(),
-                               footer);
+                               footer, targetSize);
 }
 QString Store::render(QString scene, QString id, QString footer) const {
   auto q = quote(id);
@@ -341,7 +348,13 @@ QString Store::render(QString scene, QString id, QString footer) const {
 }
 
 QString Store::apply(QString scene, QString id, QString footer,
-                     QByteArray expected, QString executable, QString link) {
+                     QByteArray expected, QString executable, QString link,
+                     std::function<bool()> targetCurrent) {
+  const auto checkTarget = [&] {
+    if (targetCurrent && !targetCurrent())
+      fail("Monitor target changed since preview; refresh before Apply");
+  };
+  checkTarget();
   Lock lock(state);
   auto q = quote(id);
   if (expected.isEmpty() || fingerprint(scene, q, footer) != expected)
@@ -364,6 +377,7 @@ QString Store::apply(QString scene, QString id, QString footer,
   };
   if (run({"theme", "current"}).compare("devout", Qt::CaseInsensitive) != 0)
     fail("Apply is only available while the current theme is Devout");
+  checkTarget();
   if (fingerprint(scene, quote(id), footer) != expected)
     fail("Scene changed before Apply");
   run({"theme", "bg", "set", target});
@@ -375,6 +389,7 @@ QString Store::apply(QString scene, QString id, QString footer,
       bytes(link) != targetBytes || bytes(target) != targetBytes)
     fail("Omarchy did not select the exact rendered background; selection not "
          "saved");
+  checkTarget();
   if (fingerprint(scene, quote(id), footer) != expected)
     fail("Scene changed during Apply; selection not saved");
   auto d = read();

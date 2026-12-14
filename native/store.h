@@ -2,7 +2,9 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSize>
 #include <QString>
+#include <functional>
 #include <stdexcept>
 namespace Devout {
 class StateDurabilityUncertain : public std::runtime_error {
@@ -14,6 +16,8 @@ public:
 class Store {
 public:
   QString theme, state;
+  QSize
+      targetSize; // Unspecified means source size (deterministic CLI default).
   QJsonArray scenes, presets;
   Store(QString theme, QString state);
   QJsonObject read() const;
@@ -34,7 +38,8 @@ public:
   QString render(QString scene, QString quote, QString footer) const;
   QString apply(QString scene, QString quote, QString footer,
                 QByteArray expected, QString executable = "omarchy",
-                QString backgroundLink = QString());
+                QString backgroundLink = QString(),
+                std::function<bool()> targetCurrent = {});
 
 private:
   void write(QJsonObject data) const;

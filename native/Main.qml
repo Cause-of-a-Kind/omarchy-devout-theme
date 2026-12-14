@@ -98,10 +98,11 @@ ApplicationWindow {
                 ColumnLayout {
                     width: editorScroll.availableWidth; spacing: 12
                     Heading { text: "PREVIEW  /  FULL-RESOLUTION COMPOSITION" }
+                    Label { objectName: "targetComposition"; text: devout.targetDescription; color: "#a2afc2"; font.pixelSize: 11; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     Rectangle {
-                        Layout.fillWidth: true; Layout.preferredHeight: Math.max(150,Math.min(340,width*9/16))
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.max(150,Math.min(340,width*(previewImage.implicitWidth > 0 ? previewImage.implicitHeight/previewImage.implicitWidth : 9/16)))
                         color: "#060b14"
-                        Image { anchors.fill: parent; source: devout.previewUrl; cache: false; fillMode: Image.PreserveAspectFit; asynchronous: false }
+                        Image { id: previewImage; anchors.fill: parent; source: devout.previewUrl; cache: false; fillMode: Image.PreserveAspectFit; asynchronous: false }
                         Label { anchors.centerIn: parent; visible: devout.previewUrl.length === 0; text: devout.busy ? "Rendering preview…" : "Preview unavailable"; color: "#a2afc2"; textFormat: Text.PlainText }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 25; color: "#c00c1424"; visible: devout.busy
                             Label { anchors.centerIn: parent; text: "Updating — not applicable"; color: "#d9bc7f"; textFormat: Text.PlainText }

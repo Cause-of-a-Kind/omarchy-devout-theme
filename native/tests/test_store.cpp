@@ -12,6 +12,86 @@ class StoreTest : public QObject {
   Q_OBJECT
 private slots:
   void initTestCase() { Devout::QuoteRenderer::initializeFonts(); }
+  void monitorTargetBindsDraftRenderAndApply() {
+    QTemporaryDir d(qEnvironmentVariable("TMPDIR") +
+                    "/devout-monitor-store-XXXXXX");
+    QFile f(d.path() + "/scenes.json");
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(R"([{"id":"s","file":"art.png","quote_style":"devout-gold"}])");
+    f.close();
+    f.setFileName(d.path() + "/verses.json");
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("[]");
+    f.close();
+    QImage source(3840, 2160, QImage::Format_RGB32);
+    source.fill(Qt::darkBlue);
+    QVERIFY(source.save(d.path() + "/art.png"));
+    Devout::Store s(d.path(), d.path() + "/state");
+    auto id = s.saveQuote("", {{"text", "Be still"},
+                               {"reference", ""},
+                               {"translation", ""},
+                               {"dropcap", true}});
+    auto q = s.quote(id);
+    QFile backend(d.path() + "/backend");
+    QVERIFY(backend.open(QIODevice::WriteOnly));
+    backend.write(("#!/bin/sh\nif [ \"$2\" = current ]; then printf devout; "
+                   "else ln -sfn -- \"$4\" '" +
+                   d.path() + "/background'; fi\n")
+                      .toUtf8());
+    backend.close();
+    QVERIFY(backend.setPermissions(QFile::ReadOwner | QFile::WriteOwner |
+                                   QFile::ExeOwner));
+    s.targetSize = QSize(1920, 1200);
+    auto beforeGuard = s.read();
+    int checks = 0;
+    QVERIFY_THROWS_EXCEPTION(
+        std::runtime_error,
+        s.apply("s", id, "", s.fingerprint("s", q, ""), backend.fileName(),
+                d.path() + "/background", [&] { return ++checks < 2; }));
+    QCOMPARE(s.read(), beforeGuard);
+    QVERIFY(!QFileInfo::exists(d.path() + "/background"));
+    QCOMPARE(checks, 2);
+    // If ownership changes during the dispatched backend command, never save
+    // a successful selection receipt (the global wallpaper may already change).
+    checks = 0;
+    QVERIFY_THROWS_EXCEPTION(
+        std::runtime_error,
+        s.apply("s", id, "", s.fingerprint("s", q, ""), backend.fileName(),
+                d.path() + "/background", [&] { return ++checks < 3; }));
+    QCOMPARE(checks, 3);
+    QCOMPARE(s.read(), beforeGuard);
+    QVERIFY(QFileInfo(d.path() + "/background").isSymLink());
+    QVERIFY(QFile::remove(d.path() + "/background"));
+    QSet<QByteArray> identities;
+    for (auto size : {QSize(1920, 1200), QSize(3840, 2400), QSize(3840, 2160),
+                      QSize(1920, 1080)}) {
+      s.targetSize = size;
+      auto stamp = s.fingerprint("s", q, "");
+      identities.insert(stamp);
+      auto draft = s.renderDraft("s", q, "");
+      QCOMPARE(draft.size(), size);
+      auto path = s.render("s", id, "");
+      QVERIFY(path.contains(QString(stamp)));
+      QCOMPARE(QImage(path), draft);
+      QCOMPARE(s.apply("s", id, "", stamp, backend.fileName(),
+                       d.path() + "/background"),
+               path);
+      QCOMPARE(QImage(d.path() + "/background"), draft);
+      auto before = s.read();
+      s.targetSize = QSize(1600, 1000);
+      QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                               s.apply("s", id, "", stamp, backend.fileName(),
+                                       d.path() + "/background"));
+      QCOMPARE(s.read(), before);
+      s.targetSize = size;
+      auto clean = s.render("s", "none", "");
+      QFile original(d.path() + "/art.png"), copy(clean);
+      QVERIFY(original.open(QIODevice::ReadOnly));
+      QVERIFY(copy.open(QIODevice::ReadOnly));
+      QCOMPARE(copy.readAll(), original.readAll());
+    }
+    QCOMPARE(identities.size(), 4);
+  }
   void stableSavePreservesUnknown() {
     QTemporaryDir d(qEnvironmentVariable("TMPDIR") + "/devout-save-XXXXXX");
     QDir(d.path()).mkdir("theme");

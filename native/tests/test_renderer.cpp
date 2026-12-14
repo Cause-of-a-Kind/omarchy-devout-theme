@@ -148,6 +148,37 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::runtime_error,QuoteRenderer::render(source,q,"devout-gold","bad\nfooter"));
         QVERIFY_THROWS_EXCEPTION(std::runtime_error,QuoteRenderer::render({},q,"devout-gold",""));
     }
+    void monitorCanvasReframesBeforeTypography() {
+        QImage source(3840,2160,QImage::Format_RGB32);
+        for(int y=0;y<2160;++y) for(int x=0;x<3840;++x)
+            source.setPixel(x,y,qRgb(x%251,y%251,(x/8+y/8)%251));
+        const auto original=source.copy();
+        const QJsonObject q{{"text","Be still and know that I am God."},{"reference","Psalm 46:10"}};
+        for(const auto size:{QSize(1920,1200),QSize(3840,2400),QSize(3840,2160),QSize(1920,1080)}) {
+            auto scaled=source.scaled(size,Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation);
+            auto photo=scaled.copy((scaled.width()-size.width())/2,(scaled.height()-size.height())/2,size.width(),size.height());
+            for(const auto &style:{QString("devout-gold"),QString("devout-storm"),QString("devout-monochrome")}) {
+                auto actual=QuoteRenderer::render(source,q,style,"",size);
+                QCOMPARE(actual.size(),size);
+                QCOMPARE(actual,QuoteRenderer::render(photo,q,style,""));
+                auto layout=QuoteRenderer::layout(size,q,style);
+                QVERIFY(layout["x"].toInt()>=0);
+                QVERIFY(layout["bottom"].toInt()<size.height());
+            }
+            QCOMPARE(QuoteRenderer::render(source,{},"devout-gold","",size),original);
+        }
+        QCOMPARE(QuoteRenderer::render(source,q,"devout-gold","",source.size()),
+                 QuoteRenderer::render(source,q,"devout-gold",""));
+        QCOMPARE(source,original);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error,QuoteRenderer::render(source,q,"devout-gold","",QSize(0,1200)));
+        // Reject an excessive expanded photo before allocating it; this tiny
+        // fixture reaches the same guard without risking a giant RED image.
+        QImage thin(3840,1,QImage::Format_RGB32); thin.fill(Qt::gray);
+        QString error;
+        try { QuoteRenderer::render(thin,q,"devout-gold","",QSize(1,5)); }
+        catch(const std::runtime_error &e) { error=QString::fromUtf8(e.what()); }
+        QCOMPARE(error,QString("Framed photograph exceeds supported dimensions."));
+    }
     void footerUsesSharedBaseline() {
         QImage source(3840,2160,QImage::Format_RGB32); source.fill(Qt::black);
         const QJsonObject q{{"text","Generated words"}};

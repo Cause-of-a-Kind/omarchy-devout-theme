@@ -1,5 +1,8 @@
 #include "controller.h"
 #include "renderer.h"
+#include <QCoreApplication>
+#include <QEvent>
+#include <QEventLoop>
 #include <QMutexLocker>
 #include <QUrl>
 #include <QtConcurrent>
@@ -147,8 +150,8 @@ QString Controller::status() const {
   return status_;
 }
 bool Controller::canApply() const {
-  return stateHealthy() && !uncertain_ && valid_ && !dirty_ && !footerDirty_ &&
-         !busy();
+  return !applying_ && targetCurrent() && stateHealthy() && !uncertain_ &&
+         valid_ && !dirty_ && !footerDirty_ && !busy();
 }
 void Controller::noteUncertainty(const StateDurabilityUncertain &e) {
   uncertain_ = true;
@@ -177,7 +180,7 @@ void Controller::invalidate() {
   notify();
 }
 void Controller::schedule() {
-  Job j{generation, scene_, footer_, draft()};
+  Job j{generation, scene_, footer_, draft(), store.targetSize};
   if (running_)
     pending = j;
   else
@@ -187,6 +190,7 @@ void Controller::schedule() {
 void Controller::launch(Job j) {
   running_ = true;
   auto s = store;
+  s.targetSize = j.target;
   watcher.setFuture(QtConcurrent::run(&pool, [s, j] {
     Result r;
     r.generation = j.generation;
@@ -200,6 +204,73 @@ void Controller::launch(Job j) {
     }
     return r;
   }));
+}
+void Controller::setTargetSize(QSize size) {
+  if (store.targetSize == size)
+    return;
+  store.targetSize = size;
+  invalidate();
+}
+QSize Controller::detectedTarget() const {
+  if (!window_ || !window_->screen())
+    return {0, 0};
+  // Full monitor geometry, not availableGeometry (which excludes desktop bars).
+  const auto size = window_->screen()->geometry().size();
+  const auto ratio = window_->devicePixelRatio();
+  return {qRound(size.width() * ratio), qRound(size.height() * ratio)};
+}
+bool Controller::targetCurrent() const {
+  return !windowBound_ ||
+         (window_ && targetScreen_ && window_->screen() == targetScreen_ &&
+          detectedTarget() == store.targetSize);
+}
+QString Controller::targetDescription() const {
+  if (store.targetSize == QSize())
+    return "Source-size composition";
+  return QString("Monitor composition · %1 × %2 px")
+      .arg(store.targetSize.width())
+      .arg(store.targetSize.height());
+}
+void Controller::refreshTarget() {
+  for (const auto &connection : screenConnections_)
+    disconnect(connection);
+  screenConnections_.clear();
+  targetScreen_ = window_ ? window_->screen() : nullptr;
+  if (targetScreen_) {
+    screenConnections_ << connect(targetScreen_, &QScreen::geometryChanged,
+                                  this, &Controller::refreshTarget)
+                       << connect(targetScreen_,
+                                  &QScreen::logicalDotsPerInchChanged, this,
+                                  &Controller::refreshTarget)
+                       << connect(targetScreen_,
+                                  &QScreen::physicalDotsPerInchChanged, this,
+                                  &Controller::refreshTarget);
+  }
+  store.targetSize = detectedTarget();
+  // Even an equal-sized replacement monitor retires old request ownership.
+  invalidate();
+}
+bool Controller::eventFilter(QObject *object, QEvent *event) {
+  if (object == window_ && event->type() == QEvent::DevicePixelRatioChange)
+    refreshTarget();
+  return QObject::eventFilter(object, event);
+}
+void Controller::attachWindow(QWindow *window) {
+  if (window_)
+    window_->removeEventFilter(this);
+  for (const auto &connection : windowConnections_)
+    disconnect(connection);
+  windowConnections_.clear();
+  windowBound_ = true;
+  window_ = window;
+  if (window_) {
+    window_->installEventFilter(this);
+    windowConnections_ << connect(window_, &QWindow::screenChanged, this,
+                                  &Controller::refreshTarget)
+                       << connect(window_, &QObject::destroyed, this,
+                                  &Controller::refreshTarget);
+  }
+  refreshTarget();
 }
 void Controller::choose(QString id) {
   auto q = store.quote(id);
@@ -402,13 +473,26 @@ void Controller::saveFooter() {
   }
 }
 void Controller::apply() {
+  if (!targetCurrent()) {
+    refreshTarget();
+    return;
+  }
   if (!canApply())
     return;
+  const auto applyingGeneration = generation;
+  const auto expected = readyFingerprint;
+  applying_ = true;
   try {
     valid_ = false;
     notify();
-    store.apply(scene_, id_, footer_, readyFingerprint, backend_,
-                backgroundLink_);
+    store.apply(scene_, id_, footer_, expected, backend_, backgroundLink_,
+                [this, applyingGeneration] {
+                  // Consume display changes queued during bounded backend
+                  // waits.
+                  QCoreApplication::processEvents(
+                      QEventLoop::ExcludeUserInputEvents);
+                  return generation == applyingGeneration && targetCurrent();
+                });
     uncertain_ = false;
     uncertainMessage_.clear();
     status_ = "Applied and verified. Your choice is saved.";
@@ -420,6 +504,7 @@ void Controller::apply() {
     status_ = e.what();
     valid_ = false;
   }
+  applying_ = false;
   notify();
 }
 } // namespace Devout

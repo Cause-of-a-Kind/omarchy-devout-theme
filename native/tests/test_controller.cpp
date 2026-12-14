@@ -6,6 +6,7 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QtTest>
 using namespace Devout;
@@ -13,6 +14,169 @@ class ControllerTest : public QObject {
   Q_OBJECT
 private slots:
   void initTestCase() { QuoteRenderer::initializeFonts(); }
+  void monitorChangesFencePreviewAndApply() {
+    QTemporaryDir d(qEnvironmentVariable("TMPDIR") +
+                    "/devout-monitor-controller-XXXXXX");
+    if (!qEnvironmentVariableIsSet("DEVOUT_MONITOR_CHILD")) {
+      QFile config(d.path() + "/screen.json");
+      QVERIFY(config.open(QIODevice::WriteOnly));
+      config.write(
+          R"({"screens":[{"name":"fixture","width":1920,"height":1200},{"name":"fixture-secondary","x":1920,"width":1920,"height":1200}]})");
+      config.close();
+      for (auto scale : {"1", "1.25", "2"}) {
+        QProcess child;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("DEVOUT_MONITOR_CHILD", "1");
+        env.insert("QT_SCALE_FACTOR", scale);
+        env.insert("QT_QPA_PLATFORM",
+                   "offscreen:configfile=" + config.fileName());
+        child.setProcessEnvironment(env);
+        child.start(QCoreApplication::applicationFilePath(),
+                    {"monitorChangesFencePreviewAndApply"});
+        QVERIFY(child.waitForFinished(60000));
+        QVERIFY2(child.exitStatus() == QProcess::NormalExit &&
+                     child.exitCode() == 0,
+                 (child.readAllStandardOutput() + child.readAllStandardError())
+                     .constData());
+      }
+      return;
+    }
+    QFile f(d.path() + "/scenes.json");
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(R"([{"id":"s","file":"art.png","quote_style":"devout-gold"}])");
+    f.close();
+    f.setFileName(d.path() + "/verses.json");
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("[]");
+    f.close();
+    QImage source(3840, 2160, QImage::Format_RGB32);
+    source.fill(Qt::darkBlue);
+    QVERIFY(source.save(d.path() + "/art.png"));
+    QFile backend(d.path() + "/backend");
+    QVERIFY(backend.open(QIODevice::WriteOnly));
+    backend.write(("#!/bin/sh\nif [ \"$2\" = current ]; then printf devout; "
+                   "else ln -sfn -- \"$4\" '" +
+                   d.path() + "/background'; fi\n")
+                      .toUtf8());
+    backend.close();
+    QVERIFY(backend.setPermissions(QFile::ReadOwner | QFile::WriteOwner |
+                                   QFile::ExeOwner));
+    Store s(d.path(), d.path() + "/state");
+    auto id = s.saveQuote("", {{"text", "Be still"},
+                               {"reference", ""},
+                               {"translation", ""},
+                               {"dropcap", true}});
+    Controller c(s, nullptr, backend.fileName(), d.path() + "/background");
+    PreviewProvider provider;
+    c.setProvider(&provider);
+    c.requestQuote(id);
+    QSet<QByteArray> stamps;
+    for (auto size : {QSize(1920, 1200), QSize(3840, 2400), QSize(3840, 2160),
+                      QSize(1920, 1080)}) {
+      c.setTargetSize(size);
+      QVERIFY(!c.canApply());
+      QVERIFY(c.previewFingerprint().isEmpty());
+      auto before = s.read();
+      c.apply();
+      QCOMPARE(s.read(), before);
+      QTRY_VERIFY_WITH_TIMEOUT(c.canApply(), 10000);
+      QSize actual;
+      auto preview = provider.requestImage("", &actual, {});
+      QCOMPARE(actual, size);
+      s.targetSize = size;
+      QCOMPARE(preview, s.renderDraft("s", s.quote(id), c.footer()));
+      QCOMPARE(c.previewFingerprint(),
+               s.fingerprint("s", s.quote(id), c.footer()));
+      stamps.insert(c.previewFingerprint());
+      c.apply();
+      QCOMPARE(QImage(d.path() + "/background"), preview);
+    }
+    QCOMPARE(stamps.size(), 4);
+    // A display event queued while the synchronous backend is waiting must be
+    // consumed and fence dispatch. No selection preference may be committed.
+    auto beforeTargetChange = s.read();
+    QVERIFY(backend.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    backend.write(("#!/bin/sh\nif [ \"$2\" = current ]; then sleep 0.1; printf "
+                   "devout; else ln -sfn -- \"$4\" '" +
+                   d.path() + "/background'; fi\n")
+                      .toUtf8());
+    backend.close();
+    auto oldBackground = QFileInfo(d.path() + "/background").symLinkTarget();
+    QTimer::singleShot(20, &c, [&c] { c.setTargetSize({3840, 2400}); });
+    c.apply();
+    QCOMPARE(s.read(), beforeTargetChange);
+    QCOMPARE(QFileInfo(d.path() + "/background").symLinkTarget(),
+             oldBackground);
+    QVERIFY(c.status().contains("target changed"));
+    QVERIFY(!c.canApply());
+    QTRY_VERIFY_WITH_TIMEOUT(c.canApply(), 10000);
+    // Replace an in-flight render; only the newest target may publish or Apply.
+    c.setTargetSize({1920, 1200});
+    QTest::qWait(185);
+    c.setTargetSize({3840, 2400});
+    c.setTargetSize({1920, 1200});
+    c.setTargetSize({3840, 2400});
+    QVERIFY(!c.canApply());
+    QTRY_VERIFY_WITH_TIMEOUT(c.canApply(), 10000);
+    QSize actual;
+    provider.requestImage("", &actual, {});
+    QCOMPARE(actual, QSize(3840, 2400));
+    c.setTargetSize({0, 0});
+    QTRY_VERIFY_WITH_TIMEOUT(!c.busy(), 10000);
+    QVERIFY(!c.canApply());
+    QVERIFY(c.previewUrl().isEmpty());
+    QQmlApplicationEngine engine;
+    auto monitorProvider = new PreviewProvider;
+    c.setProvider(monitorProvider);
+    engine.addImageProvider("preview", monitorProvider);
+    engine.rootContext()->setContextProperty("devout", &c);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window);
+    c.attachWindow(window);
+    QVERIFY(!c.canApply());
+    QTRY_VERIFY_WITH_TIMEOUT(!c.busy(), 10000);
+    QVERIFY2(c.canApply(), qPrintable(c.status()));
+    auto screen = window->screen();
+    QVERIFY(screen);
+    const auto logical = screen->geometry().size();
+    const auto dpr = screen->devicePixelRatio();
+    const QSize physical(qRound(logical.width() * dpr),
+                         qRound(logical.height() * dpr));
+    QCOMPARE(physical, QSize(1920, 1200));
+    monitorProvider->requestImage("", &actual, {});
+    QCOMPARE(actual, physical);
+    auto stamp = c.previewFingerprint();
+    window->resize(900, 600); // Editor size is NOT the wallpaper target.
+    QTest::qWait(20);
+    QCOMPARE(c.previewFingerprint(), stamp);
+    QVERIFY(QMetaObject::invokeMethod(screen, "geometryChanged",
+                                      Qt::DirectConnection,
+                                      Q_ARG(QRect, screen->geometry())));
+    QVERIFY(!c.canApply());
+    QVERIFY(c.previewFingerprint().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(c.canApply(), 10000);
+    monitorProvider->requestImage("", &actual, {});
+    QCOMPARE(actual, physical);
+    QCOMPARE(QGuiApplication::screens().size(), 2);
+    auto secondScreen = QGuiApplication::screens().at(1);
+    QVERIFY(window->screen() != secondScreen);
+    window->setScreen(secondScreen);
+    QVERIFY(!c.canApply());
+    QVERIFY(c.previewFingerprint().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(c.canApply(), 10000);
+    monitorProvider->requestImage("", &actual, {});
+    QCOMPARE(actual, physical);
+    auto targetLabel = window->findChild<QQuickItem *>("targetComposition");
+    QVERIFY(targetLabel);
+    QCOMPARE(targetLabel->property("text").toString(), c.targetDescription());
+    QTest::qWait(100);
+    QVERIFY(window->grabWindow().save(
+        qEnvironmentVariable("TMPDIR") + "/devout-monitor-dpr" +
+        qEnvironmentVariable("QT_SCALE_FACTOR") + ".png"));
+    c.setProvider(nullptr);
+  }
   void qmlStarts() {
     QTemporaryDir d(qEnvironmentVariable("TMPDIR") + "/devout-qml-XXXXXX");
     QFile f(d.path() + "/scenes.json");
@@ -44,6 +208,9 @@ private slots:
     QVERIFY2(!engine.rootObjects().isEmpty(), "Embedded QML must instantiate");
     auto window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     QVERIFY(window);
+    auto targetLabel=window->findChild<QQuickItem *>("targetComposition");
+    QVERIFY(targetLabel);
+    QCOMPARE(targetLabel->property("text").toString(),c.targetDescription());
     window->resize(1024, 680);
     QTRY_VERIFY_WITH_TIMEOUT(c.canApply(), 10000);
     QVERIFY(!QFile::exists(s.state));

@@ -28,3 +28,7 @@ The layout metadata includes font, body/reference bounds, rows, offsets, and mea
 Follow [the native test guide](README.md#tests). The real-image matrix renders all three scenes with cap on/off and eight footer choices, validates bundled presets in each profile, protects the original right-side photo pixels, and rehashes source files.
 
 The app was ported from a Python behavior reference, but that application is no longer shipped. Qt and Pillow do not rasterize identically: the approved Qt result preserves composition and geometry, not a claim of cross-engine pixel identity. Ordinary non-Latin glyph coverage depends on installed fallback fonts; tracked labels are not a promise of complete complex-script shaping.
+
+## Monitor-aware canvases
+
+QuoteRenderer accepts an optional physical-pixel target size. With a quote, it smooth-scales the clean photograph using KeepAspectRatioByExpanding and takes the centered target rectangle, then runs the existing shading, storm translation and measured typography on that framed photo. Equal source/target dimensions take the original pixel path. With no quote it returns the source unchanged. Store's `devout-qt-native-v2-monitor` key includes the effective quote width/height; no-quote keys omit them. GUI jobs snapshot the target alongside their generation, and Apply revalidates target ownership before/after backend execution. CLI defaults to source dimensions and supports `--target-size WIDTHxHEIGHT` without screen discovery.

@@ -1,7 +1,7 @@
 # Native application package built from a pinned local source archive.
 # The release builder computes this digest from the exact staged source bundle.
 pkgname=devout
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 url='https://github.com/Cause-of-a-Kind/omarchy-devout-theme'
 pkgdesc='Native wallpaper and words editor for the separately installed Devout theme'
@@ -24,13 +24,14 @@ build() {
 
 check() {
   local suite
-  for suite in renderer store controller integration; do
+  for suite in renderer store controller integration update; do
     mkdir -p "$srcdir/test-$suite"
     cd "$srcdir/test-$suite"
     qmake6 "$srcdir/devout-$pkgver/native/tests/$suite-tests.pro"
     make
     env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen \
-      QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software QT_FATAL_WARNINGS=1 ./$suite-tests
+      QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software QT_FATAL_WARNINGS=1 \
+      DEVOUT_UPDATE_BINARY="$srcdir/build/devout" ./$suite-tests
   done
 }
 

@@ -62,6 +62,27 @@ def qualify(binary, theme):
                     pixels.append(hashlib.sha256(image.convert('RGB').tobytes()).hexdigest())
                 renders.append({'scene':scene['id'],'quote':quote['id'],'image_sha256':pixels[-1]})
             assert len(set(pixels)) == 3, 'Drop cap or version changes did not affect actual pixels'
+        monitor_renders = []
+        for scene in listed['scenes']:
+            paths = []
+            for width, height in ((1920,1200),(3840,2400),(1920,1080),(3840,2160)):
+                args = ('--render','--scene',scene['id'],'--quote','custom-native-cap',
+                        '--target-size',f'{width}x{height}')
+                path = Path(run(*args).stdout.strip()); paths.append(path)
+                assert Path(run(*args).stdout.strip()) == path, 'Target cache identity is not deterministic'
+                with Image.open(path) as image:
+                    assert image.size == (width,height)
+                clean = Path(run('--render','--scene',scene['id'],'--quote','none',
+                                 '--target-size',f'{width}x{height}').stdout.strip())
+                assert clean.read_bytes() == (theme/scene['file']).read_bytes()
+                monitor_renders.append({'scene':scene['id'],'size':[width,height]})
+            assert len(set(paths)) == 4, 'Target dimensions missing from cache key'
+            default = Path(run('--render','--scene',scene['id'],'--quote','custom-native-cap').stdout.strip())
+            assert default == paths[-1], 'Explicit source size and default must share a cache key'
+        for size in ('0x1200','-1x1200','1920X1200','1920x','1920x1200junk','16385x1200'):
+            run('--render','--target-size',size,success=False)
+        run('--status','--target-size','1920x1200',success=False)
+        run('--target-size','1920x1200',success=False)
         run('--render','--scene','clouds','--quote','Romans 15:13',success=False)
         run('--render','--scene','not-a-scene','--quote','none',success=False)
         run('--render','--scene','clouds','--quote','not-a-quote',success=False)
@@ -72,6 +93,7 @@ def qualify(binary, theme):
         assert not any(word in deps.stdout.lower() for word in ('libpython','libtk8','libtk9'))
         return {'scene_count':len(listed['scenes']),'quote_render_count':len(renders),
                 'image_only_byte_equality':True,'legacy_state_readonly_compatible':True,
+                'monitor_renders':monitor_renders,'target_size_refusals':True,
                 'hidden_and_unknown_refused':True,'zero_backend_calls':True,
                 'source_images_unchanged':True,'no_python_or_tk_link_dependency':True,'renders':renders}
 

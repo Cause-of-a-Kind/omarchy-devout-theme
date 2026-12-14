@@ -26,7 +26,7 @@ jobs:
           useradd --create-home --user-group builder
           install -d -o builder -g builder "$RUNNER_TEMP/devout-ci"
           install -d -m 700 -o builder -g builder "$RUNNER_TEMP/devout-ci/runtime"
-      - name: Build package and run all four native suites
+      - name: Build package and run all five native suites
         shell: bash
         run: |
           # Non-root execution is required for both makepkg and permission-error regressions.

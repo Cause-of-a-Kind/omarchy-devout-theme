@@ -2,6 +2,8 @@
 #include "integration.h"
 #include "renderer.h"
 #include "store.h"
+#include "update.h"
+#include <QCoreApplication>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QGuiApplication>
@@ -9,9 +11,16 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QRegularExpression>
+#include <QWindow>
 #include <QTextStream>
 using namespace Devout;
 int main(int argc, char **argv) {
+  // Updating must not initialize QPA/QML, theme assets or private quote state.
+  if (argc > 1 && QByteArray(argv[1]) == "update") {
+    QCoreApplication app(argc, argv);
+    return Update::command(app.arguments().mid(2));
+  }
   bool cli = false;
   for (int i = 1; i < argc; ++i) {
     QString a = QString::fromLocal8Bit(argv[i]);
@@ -33,11 +42,12 @@ int main(int argc, char **argv) {
   app.setApplicationName("Devout");
   app.setOrganizationName("coak");
   app.setDesktopFileName("org.coak.Devout");
-  app.setApplicationVersion("0.2.1");
+  app.setApplicationVersion("0.2.2");
   QQuickStyle::setStyle("Basic");
   QCommandLineParser p;
   p.setApplicationDescription(
-      "Devout wallpaper & words. Opening and rendering never apply wallpaper.");
+      "Devout wallpaper & words. Opening and rendering never apply wallpaper.\n"
+      "For explicit native companion updates: devout update --help");
   p.addHelpOption();
   p.addVersionOption();
   p.addOption({"theme", "Read-only theme input root", "directory",
@@ -46,6 +56,9 @@ int main(int argc, char **argv) {
                QDir::homePath() + "/.local/share/devout"});
   p.addOption({"scene", "Scene identifier", "id"});
   p.addOption({"quote", "Quote ID or none", "id"});
+  p.addOption({"target-size",
+               "Quote render canvas in physical pixels (render only)",
+               "WIDTHxHEIGHT"});
   for (auto name : {"list", "status", "render", "install-integration",
                     "uninstall-integration"})
     p.addOption({name, QString("Explicit ") + name + " mode"});
@@ -59,7 +72,7 @@ int main(int argc, char **argv) {
       return 0;
     }
     if (p.isSet("version")) {
-      QTextStream(stdout) << "Devout 0.2.1\n";
+      QTextStream(stdout) << "Devout 0.2.2\n";
       return 0;
     }
     int modes = 0;
@@ -73,6 +86,18 @@ int main(int argc, char **argv) {
     if (p.isSet("allow-config-symlinks") && !p.isSet("install-integration"))
       throw std::runtime_error(
           "--allow-config-symlinks requires --install-integration");
+    QSize targetSize;
+    if (p.isSet("target-size")) {
+      const auto match =
+          QRegularExpression("^([1-9][0-9]{0,4})x([1-9][0-9]{0,4})$")
+              .match(p.value("target-size"));
+      if (!p.isSet("render") || !match.hasMatch() ||
+          match.captured(1).toInt() > 16384 ||
+          match.captured(2).toInt() > 16384)
+        throw std::runtime_error("--target-size requires --render and "
+                                 "WIDTHxHEIGHT (1-16384 per side)");
+      targetSize = QSize(match.captured(1).toInt(), match.captured(2).toInt());
+    }
     if (p.isSet("install-integration")) {
       DesktopIntegration::install(QDir::homePath(),
                                   p.isSet("allow-config-symlinks"));
@@ -86,6 +111,7 @@ int main(int argc, char **argv) {
     }
     QuoteRenderer::initializeFonts();
     Store store(p.value("theme"), p.value("state"));
+    store.targetSize = targetSize;
     if (p.isSet("status")) {
       QTextStream(stdout) << QJsonDocument(store.read()).toJson();
       return 0;
@@ -140,6 +166,10 @@ int main(int argc, char **argv) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
       throw std::runtime_error("Cannot initialize embedded Devout interface");
+    auto window = qobject_cast<QWindow *>(engine.rootObjects().first());
+    if (!window)
+      throw std::runtime_error("Cannot detect Devout window monitor");
+    controller.attachWindow(window);
     auto result = app.exec();
     controller.setProvider(nullptr);
     return result;

@@ -190,10 +190,24 @@ void QuoteRenderer::initializeFonts() {
 QJsonObject QuoteRenderer::layout(const QSize &size,const QJsonObject &quote,const QString &style) {
     return metadata(measuredLayout(size,quote,style));
 }
-QImage QuoteRenderer::render(const QImage &source,const QJsonObject &quote,const QString &style,const QString &footer) {
+QImage QuoteRenderer::render(const QImage &source,const QJsonObject &quote,const QString &style,const QString &footer,const QSize &target) {
     checkSize(source.size());
     if(source.isNull()) fail("Source image is unavailable.");
     if(quote.isEmpty()) return source;
+    // Frame the clean photograph first; desktop crop-to-fill must never crop text.
+    if(target != QSize()) {
+        checkSize(target);
+        if(target != source.size()) {
+            const auto expanded=source.size().scaled(target,Qt::KeepAspectRatioByExpanding);
+            if(expanded.width()>16384 || expanded.height()>16384)
+                fail("Framed photograph exceeds supported dimensions.");
+            const auto scaled=source.scaled(target,Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation);
+            const auto framed=scaled.copy((scaled.width()-target.width())/2,
+                                          (scaled.height()-target.height())/2,
+                                          target.width(),target.height());
+            return render(framed,quote,style,footer);
+        }
+    }
     const auto l=measuredLayout(source.size(),quote,style);
     validateFooter(footer,source.size());
     const auto p=profile(style);
