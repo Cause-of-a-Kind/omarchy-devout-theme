@@ -39,6 +39,14 @@ devout --render --scene redeemer --quote 'John 8:12'
 devout --render --scene clouds --quote 'John 8:12' --target-size 1920x1200
 ```
 
+### Store-compatible integration (v0.2.3+)
+
+This source adds `devout --install-shortcuts` for use alongside the separately managed `coak.devout` marketplace plugin. It installs only `~/.local/bin/devout-background` and the managed background-keybinding block, plus private backup/ownership state. It neither reads nor edits the plugin checkout or shell/bar configuration. Use `devout --uninstall-integration` to remove the shortcut-only receipt; that removal likewise leaves the plugin and bar alone. Config-leaf symlink opt-in is supported for bindings only.
+
+Changing between legacy full integration and shortcut-only mode requires explicit uninstall first, while the old owned files are intact. Legacy install/removal refuses Git-managed takeovers or ambiguous ownership instead of adopting/removing marketplace files. Native locking does not serialize external plugin-manager/config-editor activity. These features start with v0.2.3 and are not in earlier packages. See [desktop/laptop migration](../docs/INSTALLATION.md).
+
+The source also supports the theme registry's reduced installed-file set. If **both** `scenes.json` and `verses.json` are absent, compiled public metadata maps the retained scene IDs to their corresponding `backgrounds/` files and supplies the four existing presets. Explicit full/custom manifests remain authoritative: partial, malformed or dangling manifests fail instead of falling back. No assets are downloaded or materialized in the theme. Registry-layout compatibility is tested separately from the current Quattro URL installer's full-clone behavior.
+
 Use `--theme /path/to/theme` and `--state /private/test-state` for isolated development. Modes are exclusive. List/status emit JSON; render emits the output path. Errors go to stderr with nonzero status. CLI modes select Qt's offscreen platform and do not require DISPLAY/Wayland. Rendering writes only generated image output, not quote preferences. Image-only output is an exact source-file copy; styled output is PNG.
 
 Quote compositions in the GUI use the current window's monitor geometry multiplied by its device-pixel ratio, not the editor size or the work area excluding bars. The photograph is centered/cropped to fill that physical-pixel canvas **before** shading and typography. The preview and Apply use the same full-resolution dimensions and versioned cache fingerprint. Moving to another monitor, changing its resolution/scale, or losing the target immediately fences Apply and replaces pending renders; resizing the editor alone does not. The preview shows the quote target dimensions and fits the complete image without clipping.
@@ -74,7 +82,7 @@ done
 
 Both `DEVOUT_TEST_THEME` and `DEVOUT_RENDERER_ARTIFACTS` are required for the real-image renderer matrix; without them that one case deliberately skips. It renders all three scenes, drop-cap modes, and footer choices, checks measured text bounds/protected photo pixels, and rehashes inputs.
 
-Store tests cover stable IDs, unknown-key retention, strict malformed-state handling, symlink refusal, raw-byte outputs, compatible POSIX locks, atomic-write failures, and honest post-rename durability uncertainty. Controller tests instantiate the embedded QML, click controls, test live-preview freshness, Save/reopen, discard/close guards, popup contrast, scrolling at 680px height, and unreadable-state recovery. Integration tests exercise owned-file conflicts, dotfile links, rollback/error paths, process interruption, and retained recovery fences.
+Store tests cover stable IDs, unknown-key retention, strict malformed-state handling, symlink refusal, raw-byte outputs, compatible POSIX locks, atomic-write failures, and honest post-rename durability uncertainty. They also compare reduced-layout metadata/artwork with the full repository and reject partial/invalid manifests. Controller tests instantiate the embedded QML, click controls, test live-preview freshness, Save/reopen, discard/close guards, popup contrast, scrolling at 680px height, and unreadable-state recovery. Integration tests exercise legacy/shortcut-only ownership separation, explicit migration, marketplace takeover refusal, dotfile links, rollback/error paths, process interruption, and retained recovery fences.
 
 `tests/qualify_cli.py` is an optional developer-only Python/Pillow test driver for the compiled binary. It is not installed by the Arch package and is not a runtime dependency. It checks all scenes, public generated quote variants, raw-byte image output, unchanged fixture state, refused IDs, zero backend calls, and link dependencies:
 

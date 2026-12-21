@@ -157,11 +157,11 @@ void packageMetadata(Services &s, const QString &path, const Candidate &c,
 }
 QString installed(Services &s) {
   if (!s.pacmanAvailable)
-    return "0.2.2-0";
+    return "0.2.3-0";
   auto p = s.run("/usr/bin/pacman", {"-Q", "devout"}, false);
   if (p.code == 1 && p.out.isEmpty() &&
       p.err.trimmed() == "error: package 'devout' was not found")
-    return "0.2.2-0";
+    return "0.2.3-0";
   require(p.code == 0, "Cannot query installed Devout package version");
   auto m = QRegularExpression("^devout ([^\\s]+)\\n?$")
                .match(QString::fromUtf8(p.out));
@@ -194,7 +194,7 @@ Response fetchHttps(QNetworkAccessManager &manager, QUrl url, qint64 limit,
                          QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute,
                          QNetworkRequest::AlwaysNetwork);
-    request.setRawHeader("User-Agent", "Devout-updater/0.2.2");
+    request.setRawHeader("User-Agent", "Devout-updater/0.2.3");
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
     request.setTransferTimeout(remaining);

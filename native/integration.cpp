@@ -105,6 +105,11 @@ QJsonObject manifest(const QString &p) {
  auto m=object(read(p)); if(m["version"]!=1 || !m["files"].isObject()) fail("Invalid ownership manifest");
  for(auto k:{"layout_added","block_added"}) if(m.contains(k) && !m[k].isBool()) fail("Invalid ownership manifest flag");
  auto f=m["files"].toObject(); auto allowed=assets(true);
+ if(m.contains("mode")) {
+  if(m["mode"]!="shortcuts" || f.size()!=1 || !f.contains(".local/bin/devout-background") || m["layout_added"].toBool() || !m["block_added"].isBool() || !m["config_symlinks"].isObject()) fail("Invalid shortcut ownership manifest");
+  auto links=m["config_symlinks"].toObject();
+  for(auto i=links.begin();i!=links.end();++i) if(i.key()!=bindings) fail("Shortcut receipt cannot own shell configuration");
+ }
  for(auto i=f.begin();i!=f.end();++i) {
   auto r=i.value().toObject(); auto digest=r["sha256"].toString();
   if(!allowed.contains(i.key()) || !r["created"].isBool() || digest.size()!=64) fail("Invalid ownership manifest record");
@@ -112,11 +117,11 @@ QJsonObject manifest(const QString &p) {
  }
  return m;
 }
-QJsonObject authorize(const QString &h,const QJsonObject &m,bool allow) {
+QJsonObject authorize(const QString &h,const QJsonObject &m,bool allow,const QStringList &scope={shell,bindings}) {
  if(m.contains("config_symlinks") && !m["config_symlinks"].isObject()) fail("Invalid config symlink authorization");
  auto recorded=m["config_symlinks"].toObject(); QJsonObject result;
  for(auto i=recorded.begin();i!=recorded.end();++i) if(i.key()!=shell && i.key()!=bindings) fail("Unknown config symlink authorization");
- for(auto rel:{shell,bindings}) {
+ for(auto rel:scope) {
   safe(h,QFileInfo(rel).path()); auto p=h+"/"+rel;
   if(!QFileInfo(p).isSymLink()) { if(recorded.contains(rel)) fail("Retargeted config symlink"); continue; }
   if(!recorded.contains(rel) && !allow) fail("Config symlink requires --allow-config-symlinks");
@@ -131,17 +136,24 @@ QJsonObject authorize(const QString &h,const QJsonObject &m,bool allow) {
  }
  return result;
 }
-QString path(const QString &h,const QString &rel,const QJsonObject &links) {
+QString path(const QString &h,const QString &rel,const QJsonObject &links,bool shortcuts=false) {
  if(!links.contains(rel)) return safe(h,rel);
- authorize(h,QJsonObject{{"config_symlinks",links}},false);
+ authorize(h,QJsonObject{{"config_symlinks",links}},false,shortcuts?QStringList{bindings}:QStringList{shell,bindings});
  return links[rel].toObject()["target"].toString();
+}
+void checkShortcutLinks(const QString &h,const QJsonObject &links) {
+ auto target=links[bindings].toObject()["target"].toString();
+ for(auto rel:{QString(".config/omarchy"),QString(".local/bin"),state}) {
+  auto p=h+"/"+rel;
+  if(target==p || target.startsWith(p+"/")) fail("Shortcut bindings cannot alias plugin, shell, helpers or ownership state");
+ }
 }
 using Changes=QMap<QString,std::optional<QByteArray>>;
 struct Pending { QString rel,p; QByteArray old; std::optional<QByteArray> data; bool had; mode_t oldmode,mode; };
-void apply(const QString &h,const Changes &changes,const QJsonObject &links) {
+void apply(const QString &h,const Changes &changes,const QJsonObject &links,bool shortcuts=false) {
  QList<Pending> pending;
  for(auto i=changes.begin();i!=changes.end();++i) {
-  auto p=path(h,i.key(),links); bool had=exists(p); auto old=read(p); struct stat st;
+  auto p=path(h,i.key(),links,shortcuts); bool had=exists(p); auto old=read(p); struct stat st;
   mode_t prior=0600; if(had) { if(::lstat(QFile::encodeName(p).constData(),&st)!=0) fail("Cannot inspect integration mode"); prior=st.st_mode&0777; }
   mode_t mode=i.key().startsWith(".local/bin/")?0755:(i.key()==state+"/manifest.json"?0600:prior);
   if((!i.value() && had) || (i.value() && (!had || *i.value()!=old || mode!=prior))) pending.append({i.key(),p,old,i.value(),had,prior,mode});
@@ -166,7 +178,7 @@ void apply(const QString &h,const Changes &changes,const QJsonObject &links) {
  QList<Pending> done;
  try {
   for(const auto &v:pending) {
-   if(path(h,v.rel,links)!=v.p || exists(v.p)!=v.had || read(v.p)!=v.old) fail("Integration target changed before write");
+   if(path(h,v.rel,links,shortcuts)!=v.p || exists(v.p)!=v.had || read(v.p)!=v.old) fail("Integration target changed before write");
    // A commit may succeed before the directory fsync reports an error.
    done.append(v);
    if(v.data) { write(v.p,*v.data,v.mode); syncParents(QFileInfo(v.p).path(),h); } else removeFile(v.p);
@@ -185,12 +197,41 @@ bool hasBlock(const QByteArray &b) {
  if(present && (b.count(begin)!=1 || b.count(end)!=1 || !b.contains(block))) fail("Conflicting managed bindings block");
  return present;
 }
+void checkPluginOwnership(const QString &h,const QJsonObject &files) {
+ auto pd=safe(h,plugin);
+ if(!exists(pd)) return;
+ if(!QFileInfo(pd).isDir() || exists(pd+"/.git")) fail("Marketplace or ambiguous plugin ownership; preserving all integration files");
+ // Matching bytes alone do not authorize adopting a marketplace/archive plugin.
+ for(auto rel:{plugin+"/manifest.json",plugin+"/qml/BarWidget.qml"}) {
+  auto p=safe(h,rel); if(!exists(p)) continue;
+  auto r=files[rel].toObject();
+  if(!r["created"].toBool() || hash(read(p))!=r["sha256"].toString()) fail("Ambiguous or modified plugin ownership; preserving all integration files");
+ }
+}
 }
 namespace Devout {
+void DesktopIntegration::installShortcuts(const QString &home,bool allowConfigSymlinks) {
+ IntegrationLock lock(home); checkPending(home);
+ auto mp=safe(home,state+"/manifest.json"); auto m=manifest(mp);
+ if(exists(mp) && m["mode"]!="shortcuts") fail("Uninstall legacy integration before installing shortcuts; original owned files must remain intact");
+ auto links=authorize(home,m,allowConfigSymlinks,{bindings});
+ checkShortcutLinks(home,links);
+ auto rel=QString(".local/bin/devout-background"); auto p=safe(home,rel); auto data=read(":/integration/devout-background");
+ auto prior=m["files"].toObject()[rel].toObject(); auto old=read(p);
+ if(exists(p) && old!=data && prior["sha256"].toString()!=hash(old)) fail("Conflicting owned integration file");
+ QJsonObject records{{rel,QJsonObject{{"sha256",hash(data)},{"created",prior.isEmpty()?!exists(p):prior["created"].toBool()}}}};
+ Changes changes; changes[rel]=data;
+ auto b=read(path(home,bindings,links,true)); bool present=hasBlock(b); if(!present) changes[bindings]=b+block;
+ changes[state+"/manifest.json"]=json(QJsonObject{{"version",1},{"mode","shortcuts"},{"files",records},{"block_added",m["block_added"].toBool()||!present},{"config_symlinks",links}});
+ apply(home,changes,links,true);
+}
 void DesktopIntegration::install(const QString &home,bool allowConfigSymlinks) {
  IntegrationLock lock(home); checkPending(home);
- auto mp=safe(home,state+"/manifest.json"); auto m=manifest(mp); auto links=authorize(home,m,allowConfigSymlinks);
+ auto mp=safe(home,state+"/manifest.json"); auto m=manifest(mp);
+ if(m["mode"]=="shortcuts") fail("Uninstall shortcuts before installing legacy integration");
+ auto links=authorize(home,m,allowConfigSymlinks);
  auto old=m["files"].toObject(); auto a=assets(old.contains(".local/bin/devout-wallpaper")); QJsonObject records; Changes changes;
+ checkPluginOwnership(home,old);
  auto pd=safe(home,plugin);
  if(exists(pd)) {
   if(!QFileInfo(pd).isDir()) fail("Conflicting plugin directory");
@@ -221,8 +262,11 @@ void DesktopIntegration::install(const QString &home,bool allowConfigSymlinks) {
 }
 void DesktopIntegration::uninstall(const QString &home) {
  IntegrationLock lock(home); checkPending(home);
- auto mp=safe(home,state+"/manifest.json"); if(!exists(mp)) return; auto m=manifest(mp); auto links=authorize(home,m,false); Changes changes;
+ auto mp=safe(home,state+"/manifest.json"); if(!exists(mp)) return; auto m=manifest(mp); bool shortcuts=m["mode"]=="shortcuts";
+ auto links=authorize(home,m,false,shortcuts?QStringList{bindings}:QStringList{shell,bindings}); Changes changes;
+ if(shortcuts) checkShortcutLinks(home,links);
  auto files=m["files"].toObject();
+ if(!shortcuts) checkPluginOwnership(home,files);
  for(auto i=files.begin();i!=files.end();++i) {
   auto p=safe(home,i.key()); auto r=i.value().toObject(); if(!r["created"].toBool()) continue;
   auto b=read(p); if(exists(p)) { if(hash(b)!=r["sha256"].toString()) fail("Modified owned integration file; preserving all files"); changes[i.key()]=std::nullopt; }
@@ -237,8 +281,8 @@ void DesktopIntegration::uninstall(const QString &home) {
   }
   if(changed) { bar["layout"]=layout; s["bar"]=bar; changes[shell]=json(s); }
  }
- if(m["block_added"].toBool()) { auto b=read(path(home,bindings,links)); if(hasBlock(b)) { b.replace(block,""); changes[bindings]=b; } }
- changes[state+"/manifest.json"]=std::nullopt; apply(home,changes,links);
- for(auto rel:{plugin+"/qml",plugin}) { auto p=safe(home,rel); QDir().rmdir(p); }
+ if(m["block_added"].toBool()) { auto b=read(path(home,bindings,links,shortcuts)); if(hasBlock(b)) { b.replace(block,""); changes[bindings]=b; } }
+ changes[state+"/manifest.json"]=std::nullopt; apply(home,changes,links,shortcuts);
+ if(!shortcuts) for(auto rel:{plugin+"/qml",plugin}) { auto p=safe(home,rel); QDir().rmdir(p); }
 }
 }

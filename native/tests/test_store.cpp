@@ -1,5 +1,6 @@
 #include "../renderer.h"
 #include "../store.h"
+#include <QJsonDocument>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTemporaryDir>
@@ -12,6 +13,145 @@ class StoreTest : public QObject {
   Q_OBJECT
 private slots:
   void initTestCase() { Devout::QuoteRenderer::initializeFonts(); }
+  void marketplaceBuiltinsRenderWithoutRepositoryAssets() {
+    QTemporaryDir d(qEnvironmentVariable("TMPDIR") + "/devout-marketplace-builtins-XXXXXX");
+    QVERIFY(d.isValid());
+    QVERIFY(QDir().mkpath(d.path() + "/theme/backgrounds"));
+    QImage image(3840, 2160, QImage::Format_RGB32);
+    image.fill(Qt::darkBlue);
+    for (const auto name : {"03-in-stillness.png", "05-stillness-and-majesty.png",
+                            "06-crown-of-thorns.png"})
+      QVERIFY(image.save(d.path() + "/theme/backgrounds/" + name));
+    Devout::Store store(d.path() + "/theme", d.path() + "/state");
+    QCOMPARE(store.scenes.size(), 3);
+    QCOMPARE(store.presets.size(), 4);
+    for (const auto value : store.scenes) {
+      const auto id = value.toObject()["id"].toString();
+      QCOMPARE(store.renderDraft(id, {}, ""), image);
+      QVERIFY(!store.renderDraft(id, store.quote("Psalms 23:1"), "").isNull());
+    }
+    QVERIFY(!QFileInfo::exists(store.state));
+    QVERIFY(!QFileInfo::exists(store.theme + "/scenes.json"));
+    QVERIFY(!QFileInfo::exists(store.theme + "/verses.json"));
+  }
+  void marketplaceBackgroundsWorkWithoutRootManifests() {
+    const auto repo = qEnvironmentVariable("DEVOUT_TEST_THEME");
+    if (repo.isEmpty())
+      QSKIP("Set DEVOUT_TEST_THEME for real approved marketplace artwork qualification.");
+    QTemporaryDir d(qEnvironmentVariable("TMPDIR") + "/devout-marketplace-XXXXXX");
+    QVERIFY(d.isValid());
+    QFile manifest(repo + "/scenes.json"), verses(repo + "/verses.json");
+    QVERIFY(manifest.open(QIODevice::ReadOnly));
+    QVERIFY(verses.open(QIODevice::ReadOnly));
+    const auto expectedScenes = QJsonDocument::fromJson(manifest.readAll()).array();
+    const auto expectedPresets = QJsonDocument::fromJson(verses.readAll()).array();
+    const QStringList backgrounds{"03-in-stillness.png", "05-stillness-and-majesty.png",
+                                  "06-crown-of-thorns.png"};
+    const auto theme = d.path() + "/theme";
+    QVERIFY(QDir().mkpath(theme + "/backgrounds"));
+    for (const auto &name : backgrounds)
+      QVERIFY(QFile::copy(repo + "/backgrounds/" + name, theme + "/backgrounds/" + name));
+    QVERIFY(QFile::copy(repo + "/colors.toml", theme + "/colors.toml"));
+    QVERIFY(QFile::copy(repo + "/README.md", theme + "/README.md"));
+    QVERIFY(QFile::copy(repo + "/LICENSE", theme + "/LICENSE"));
+    // This is the registry's installed-file shape: no root metadata or scenes/.
+    Devout::Store store(theme, d.path() + "/private-state");
+    QCOMPARE(store.presets, expectedPresets); // Exact public strings and legacy IDs.
+    QCOMPARE(store.scenes.size(), expectedScenes.size());
+    for (qsizetype i = 0; i < expectedScenes.size(); ++i) {
+      auto expected = expectedScenes[i].toObject();
+      const auto id = expected["id"].toString();
+      QFile original(repo + "/" + expected["file"].toString());
+      QVERIFY(original.open(QIODevice::ReadOnly));
+      const auto raw = original.readAll();
+      expected["file"] = "backgrounds/" + backgrounds[i];
+      QCOMPARE(store.scenes[i].toObject(), expected);
+      const auto source = store.source(id);
+      QCOMPARE(source.second, theme + "/backgrounds/" + backgrounds[i]);
+      QFile installed(source.second);
+      QVERIFY(installed.open(QIODevice::ReadOnly));
+      QCOMPARE(installed.readAll(), raw); // Verified artwork mapping, not name guessing.
+      const auto quoteId = Devout::Store::identifier(expectedPresets[0].toObject());
+      QVERIFY(!store.renderDraft(id, store.quote(quoteId), "").isNull());
+      QVERIFY(!QFileInfo::exists(store.state)); // Opening/preview never materialize assets/state.
+    }
+    const auto result = store.render("clouds", "none", "");
+    QVERIFY(result.startsWith(store.state + "/generated/"));
+    QFile output(result), original(theme + "/backgrounds/" + backgrounds[0]);
+    QVERIFY(output.open(QIODevice::ReadOnly));
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(output.readAll(), original.readAll());
+    QVERIFY(!QFileInfo::exists(theme + "/scenes.json"));
+    QVERIFY(!QFileInfo::exists(theme + "/verses.json"));
+    QVERIFY(!QFileInfo::exists(theme + "/scenes"));
+    QCOMPARE(QDir(theme).entryList(QDir::Files, QDir::Name), QStringList({"LICENSE", "README.md", "colors.toml"}));
+  }
+  void explicitManifestProblemsDoNotUseDefaults_data() {
+    QTest::addColumn<QString>("mode");
+    for (const auto mode : {"missing-scenes", "missing-verses", "invalid-scenes",
+                            "invalid-verses", "dangling-scenes", "dangling-verses"})
+      QTest::newRow(mode) << QString(mode);
+  }
+  void explicitManifestProblemsDoNotUseDefaults() {
+    QFETCH(QString, mode);
+    QTemporaryDir d(qEnvironmentVariable("TMPDIR") + "/devout-explicit-XXXXXX");
+    QVERIFY(d.isValid());
+    for (const auto &name : {QString("scenes"), QString("verses")}) {
+      const auto path = d.path() + "/" + name + ".json";
+      if (mode == "missing-" + name || mode.startsWith("dangling-"))
+        continue;
+      QFile manifest(path);
+      QVERIFY(manifest.open(QIODevice::WriteOnly));
+      manifest.write(mode == "invalid-" + name ? "not JSON" : "[]");
+    }
+    if (mode.startsWith("dangling-")) {
+      const auto name = mode.mid(QString("dangling-").size());
+      QVERIFY(QFile::link(d.path() + "/absent", d.path() + "/" + name + ".json"));
+    }
+    QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                             Devout::Store(d.path(), d.path() + "/state"));
+    QVERIFY(!QFileInfo::exists(d.path() + "/state"));
+  }
+  void explicitSceneManifestNeverSubstitutesBackgrounds() {
+    QTemporaryDir d(qEnvironmentVariable("TMPDIR") + "/devout-custom-scene-XXXXXX");
+    QVERIFY(d.isValid());
+    QFile scenes(d.path() + "/scenes.json"), presets(d.path() + "/verses.json");
+    QVERIFY(scenes.open(QIODevice::WriteOnly));
+    scenes.write(R"([{"id":"clouds","file":"scenes/clouds.png","quote_style":"devout-gold","custom":"retained"}])");
+    scenes.close();
+    QVERIFY(presets.open(QIODevice::WriteOnly));
+    presets.write("[]");
+    presets.close();
+    QVERIFY(QDir().mkpath(d.path() + "/backgrounds"));
+    QImage image(32, 32, QImage::Format_RGB32);
+    image.fill(Qt::blue);
+    QVERIFY(image.save(d.path() + "/backgrounds/03-in-stillness.png"));
+    Devout::Store store(d.path(), d.path() + "/state");
+    QVERIFY(store.presets.isEmpty());
+    QCOMPARE(store.scenes.size(), 1);
+    QCOMPARE(store.scenes[0].toObject()["custom"].toString(), QString("retained"));
+    QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.source("clouds"));
+    QVERIFY(QDir().mkpath(d.path() + "/scenes"));
+    image.fill(Qt::red);
+    QVERIFY(image.save(d.path() + "/scenes/clouds.png"));
+    QCOMPARE(store.source("clouds").second, d.path() + "/scenes/clouds.png");
+    QCOMPARE(store.renderDraft("clouds", {}, ""), image);
+    QVERIFY(!QFileInfo::exists(store.state));
+  }
+  void marketplaceScenesStillRequireContainedFiles() {
+    QTemporaryDir d(qEnvironmentVariable("TMPDIR") + "/devout-marketplace-source-XXXXXX");
+    QVERIFY(d.isValid());
+    QVERIFY(QDir().mkpath(d.path() + "/theme/backgrounds"));
+    Devout::Store store(d.path() + "/theme", d.path() + "/state");
+    QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.source("clouds"));
+    QFile outside(d.path() + "/outside.png");
+    QVERIFY(outside.open(QIODevice::WriteOnly));
+    outside.write("outside");
+    outside.close();
+    QVERIFY(QFile::link(outside.fileName(), d.path() + "/theme/backgrounds/03-in-stillness.png"));
+    QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.source("clouds"));
+    QVERIFY(!QFileInfo::exists(store.state));
+  }
   void monitorTargetBindsDraftRenderAndApply() {
     QTemporaryDir d(qEnvironmentVariable("TMPDIR") +
                     "/devout-monitor-store-XXXXXX");

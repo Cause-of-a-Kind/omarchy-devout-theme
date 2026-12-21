@@ -2,13 +2,15 @@
 
 A hopeful, dark Christian theme for **Omarchy**—midnight navy, warm gold, soft ivory, and three devotional backgrounds. The optional **native Qt companion** adds a live wallpaper editor, Scripture presets, and your own saved words.
 
-![Devout theme: Above the Clouds, Majesty in the Storm, and Crown of Thorns](docs/screenshots/theme-overview.png)
+The theme, native app and standalone bar plugin are separate installations. Direct installation does not require waiting for the store listings to be approved. See [desktop/laptop installation and migration](docs/INSTALLATION.md) for the shared setup and update workflow. Third-party artwork retains its source licenses; see [asset notices](docs/ASSET_RIGHTS.md).
+
+![Devout on an Omarchy desktop, with the Clouds wallpaper, John 8:12 and the cross bar widget](preview.png)
 
 ## Two ways to use Devout
 
 | Theme only | Theme + native companion |
 | --- | --- |
-| Colors, application styling, unlock artwork, and three clean backgrounds. | Everything in the theme, plus live quote previews, a local quote library, optional drop caps/version labels/footers, and desktop integration. |
+| Colors, generated application styling, and three clean backgrounds. | Everything in the theme, plus live quote previews, a local quote library, optional drop caps/version labels/footers, and desktop integration. |
 | Installed through Omarchy's normal theme installer. | A compiled C++/Qt Quick application; **no Python, Tkinter, Pillow, pip, server, AI account, or API key** at runtime. |
 
 The companion is optional. Installing the theme does **not** execute an application installer, install dependencies, or change your bar/keybindings.
@@ -18,6 +20,8 @@ The companion is optional. Installing the theme does **not** execute an applicat
 ```sh
 omarchy theme install https://github.com/Cause-of-a-Kind/omarchy-devout-theme
 ```
+
+Native companion **v0.2.3+** supports both a full theme checkout and the theme registry's reduced palette/background layout. The URL installer works before a store listing is approved. Registry installation by name depends on approval and a supporting Omarchy version; do not assume `omarchy theme install devout` is available yet. Older companion versions expect the full repository layout.
 
 Omarchy installs and applies the theme. Its normal appearance controls switch between three image-only backgrounds:
 
@@ -35,14 +39,14 @@ Background inputs and attribution are documented in [SOURCES.md](SOURCES.md). Th
 
 The release provides an **x86_64** Arch package, built against **Qt 6.12**. Use an up-to-date Omarchy/Arch system. Qt/Wayland and Liberation-font dependencies are declared in the package; this is one executable using shared system libraries, not a fully static Linux binary. Bar integration targets **Lua Hyprland + Omarchy's Quickshell**, not older Waybar configurations.
 
-Download the package and checksum from [the release](https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/tag/v0.2.2), or use:
+Download the package and checksum from [the release](https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/tag/v0.2.3), or use:
 
 ```sh
-release=https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/download/v0.2.2
-curl -fLO "$release/devout-0.2.2-1-x86_64.pkg.tar.zst"
+release=https://github.com/Cause-of-a-Kind/omarchy-devout-theme/releases/download/v0.2.3
+curl -fLO "$release/devout-0.2.3-1-x86_64.pkg.tar.zst"
 curl -fLO "$release/SHA256SUMS"
 sha256sum --ignore-missing -c SHA256SUMS && \
-  sudo pacman -U ./devout-0.2.2-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./devout-0.2.3-1-x86_64.pkg.tar.zst
 ```
 
 If required dependencies are missing, install them from Arch's repositories:
@@ -61,7 +65,7 @@ There is no `curl | sh` bootstrap and no AUR listing at present. Package install
 
 ### Update the companion
 
-The updater is included starting with **v0.2.2**. For v0.2.1 or earlier, close the editor and install the v0.2.2 package with the commands above once; future upgrades can use these commands. Your existing quotes, theme, and cross integration are preserved; integration does not need reinstalling.
+The updater is included starting with **v0.2.2**. For v0.2.1 or earlier, close the editor and install the v0.2.3 package with the commands above once; future native upgrades can use these commands. The one-time move from native-managed bar integration to the standalone plugin is separate: follow [the migration guide](docs/INSTALLATION.md#migrate-an-existing-desktop-or-laptop). Ordinary future native upgrades do not reinstall integration.
 
 ```sh
 devout update --check              # stable channel, read-only check
@@ -70,29 +74,34 @@ devout update --check --prerelease # explicitly include prereleases
 devout update --prerelease         # opt in to installing a prerelease
 ```
 
-Stable is the default; if GitHub confirms that no stable release exists, Devout says so rather than calling it up to date. v0.2.2 is a stable-channel release; the earlier v0.2.1 release remains a prerelease. No GitHub login or `gh` command is needed. Checks never download packages or ask for privilege. Installation requires a real terminal and an explicit yes (default **No**), then runs `sudo pacman -U` with pacman's own confirmation. Installed package versions include the Arch package release (`pkgrel`); older packages are not installed.
+Stable is the default; if GitHub confirms that no stable release exists, Devout says so rather than calling it up to date. v0.2.3 targets the stable channel; the earlier v0.2.1 release remains a prerelease. No GitHub login or `gh` command is needed. Checks never download packages or ask for privilege. Installation requires a real terminal and an explicit yes (default **No**), then runs `sudo pacman -U` with pacman's own confirmation. Installed package versions include the Arch package release (`pkgrel`); older packages are not installed.
 
 The updater checks the exact architecture/package name, release checksums, optional GitHub asset digests, package metadata, and installed version after success. HTTPS uses normal system certificate trust. SHA256SUMS from the same release detects corruption; it is **not an independent publisher signature**. Errors such as network failures and GitHub rate limits return failure, not “up to date.” Only the native companion package is updated: the theme's Git checkout, quotes, generated wallpapers, and optional integration configuration are not updated by this command. No automatic update checks run when opening the editor.
 
-### Add the cross icon and background shortcuts
+### Add the cross icon and optional background shortcuts
 
-This is a separate, explicit opt-in:
+For a **new installation**, add the standalone [Devout plugin](https://github.com/Cause-of-a-Kind/omarchy-devout-plugin) and place its cross beside the Omarchy menu:
 
 ```sh
-devout --install-integration
-hyprctl reload
-hyprctl configerrors
-omarchy restart shell
+omarchy plugin add https://github.com/Cause-of-a-Kind/omarchy-devout-plugin --enable
+omarchy bar move coak.devout --after omarchy.menu
 ```
 
-If `shell.json` or `bindings.lua` is a dotfile-managed symlink, review its destination and use `devout --install-integration --allow-config-symlinks` instead of the first command. Safe user-owned targets beneath your home are supported; ambiguous/changed targets are refused.
+For an **existing installation**, uninstall the old native-managed integration while its files are intact **before** adding the plugin; both use `coak.devout`. Follow [the migration guide](docs/INSTALLATION.md#migrate-an-existing-desktop-or-laptop) rather than layering the two owners over one directory.
 
-The integration:
+Background shortcuts are a separate opt-in, available with native v0.2.3+:
 
-- Adds a cross beside the top-left Omarchy menu.
-- Opens or focuses the existing native picker without discarding its draft.
-- Routes **Super+Ctrl+Space** and **Super+Ctrl+W** to Devout while this theme is active. Other themes retain Omarchy's normal background selector.
-- Preserves unrelated bar settings/keybindings and keeps private backups of its changes.
+```sh
+devout --install-shortcuts
+hyprctl reload
+hyprctl configerrors
+```
+
+If `bindings.lua` is a dotfile-managed symlink, review its destination and use `devout --install-shortcuts --allow-config-symlinks`. Only safe user-owned bindings targets beneath your home are supported; ambiguous/changed targets are refused.
+
+The Git-managed cross opens or focuses the editor. Optional **Super+Ctrl+Space** and **Super+Ctrl+W** shortcuts open Devout when this theme is active and retain Omarchy's normal background selector for other themes. Native shortcut installation preserves unrelated bindings and does not read or modify the plugin checkout or bar layout. It records private backups/ownership separately. Do not use the legacy `--install-integration` command over the Git-managed plugin.
+
+Update the bar plugin independently with `omarchy plugin update coak.devout`. See [the desktop/laptop guide](docs/INSTALLATION.md#iterate-on-both-machines) for the complete three-component update loop.
 
 Choose scenes **in Devout** to retain the selected quote and footer. Other manual routes to Omarchy's image-only selector still choose clean backgrounds; there is no global wallpaper-restoration watcher.
 
@@ -126,6 +135,7 @@ devout --uninstall-integration
 hyprctl reload
 hyprctl configerrors
 omarchy restart shell
+omarchy plugin remove coak.devout
 sudo pacman -R devout
 ```
 

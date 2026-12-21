@@ -48,9 +48,9 @@ Store::Store(QString t, QString s)
     : theme(QFileInfo(t).canonicalFilePath()), state(s) {
   if (theme.isEmpty() || !QFileInfo(theme).isDir())
     fail("Theme input directory does not exist");
-  auto array = [](QString path) {
+  auto array = [](const QByteArray &raw) {
     QJsonParseError error;
-    auto document = QJsonDocument::fromJson(bytes(path), &error);
+    auto document = QJsonDocument::fromJson(raw, &error);
     if (error.error != QJsonParseError::NoError || !document.isArray())
       fail("Invalid theme manifest JSON");
     for (auto item : document.array())
@@ -58,8 +58,34 @@ Store::Store(QString t, QString s)
         fail("Theme manifest entries must be objects");
     return document.array();
   };
-  scenes = array(theme + "/scenes.json");
-  presets = array(theme + "/verses.json");
+  const QFileInfo sceneManifest(theme + "/scenes.json");
+  const QFileInfo presetManifest(theme + "/verses.json");
+  // Marketplace checkouts retain backgrounds, not companion manifests. Use
+  // compiled public defaults only when BOTH manifests are absent. Explicit
+  // full-repository/custom data remains authoritative, including read errors.
+  if (!sceneManifest.exists() && !sceneManifest.isSymLink() &&
+      !presetManifest.exists() && !presetManifest.isSymLink()) {
+    scenes = array(R"json([
+      {"id":"clouds","title":"Above the Clouds",
+       "file":"backgrounds/03-in-stillness.png","text_color":"#FFF5DD",
+       "quote_position":"left","quote_style":"devout-gold"},
+      {"id":"redeemer","title":"Majesty in the Storm",
+       "file":"backgrounds/05-stillness-and-majesty.png","text_color":"#F4F4F4",
+       "quote_position":"left","quote_style":"devout-storm"},
+      {"id":"thorns","title":"Crown of Thorns",
+       "file":"backgrounds/06-crown-of-thorns.png","text_color":"#F4F4F4",
+       "quote_position":"left","quote_style":"devout-monochrome"}
+    ])json");
+    presets = array(R"json([
+      {"reference":"John 8:12","text":"Then spake Jesus again unto them, saying, I am the light of the world: he that followeth me shall not walk in darkness, but shall have the light of life.","translation":"KJV"},
+      {"reference":"Psalms 23:1","text":"The LORD is my shepherd; I shall not want.","translation":"KJV"},
+      {"reference":"Psalms 119:105","text":"Thy word is a lamp unto my feet, and a light unto my path.","translation":"KJV"},
+      {"reference":"Romans 15:13","text":"Now the God of hope fill you with all joy and peace in believing, that ye may abound in hope, through the power of the Holy Ghost.","translation":"KJV"}
+    ])json");
+  } else {
+    scenes = array(bytes(sceneManifest.filePath()));
+    presets = array(bytes(presetManifest.filePath()));
+  }
 }
 QJsonObject Store::read() const {
   if (!QFile::exists(state + "/state.json"))

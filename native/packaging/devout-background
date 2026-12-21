@@ -11,6 +11,6 @@ theme=${raw%"
 case "$theme" in ''|*"
 "*|*""*) fail ;; esac
 case "$theme" in
-  [Dd][Ee][Vv][Oo][Uu][Tt]) exec "$HOME/.local/bin/devout-open" ;;
+  [Dd][Ee][Vv][Oo][Uu][Tt]) exec omarchy-launch-or-focus 'org[.]coak[.]Devout' 'devout' ;;
   *) exec omarchy menu toggle background ;;
 esac

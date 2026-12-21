@@ -1,9 +1,9 @@
-# Native preview packaging
+# Native packaging
 
 Run `bash native/scripts/build-package.sh /absolute/owned/output` from the
 source checkout with an owned `TMPDIR`. It stages an explicit native source
 allowlist, embeds the ornamental font, computes the real source SHA-256,
-then invokes `makepkg` with all four standalone Qt test suites enabled.
+then invokes `makepkg` with all five standalone Qt test suites enabled.
 Source archives use lexical tar ordering, uid/gid 0, timestamp 0, canonical
 source modes (files 0644, directories 0755), and a nameless/timeless gzip
 header. Identical allowlisted source bytes produce the same source-bundle
@@ -13,21 +13,26 @@ binary-package builds.
 Build and fixture outputs stay in scratch; no `sudo`, package installation,
 desktop reload, theme activation or wallpaper application occurs.
 
-The local PKGBUILD intentionally has no invented upstream URL. To rebuild a
-retained source bundle, set `DEVOUT_SOURCE_SHA256` to its verified digest from
-`SOURCE.sha256` before running makepkg beside the bundle and PKGBUILD.
+The emitted PKGBUILD contains the real source-bundle checksum. To rebuild a
+retained source bundle, verify `SOURCE.sha256`, then run makepkg beside the
+bundle and emitted PKGBUILD. The in-repository template instead expects
+`DEVOUT_SOURCE_SHA256` from the release builder.
 Do not use `--skipchecksums` or `--nocheck` for acceptance.
 
 The package contains the dynamically linked `/usr/bin/devout`, desktop entry
 `org.coak.Devout`, a geometric SVG icon, MIT code notice and the bundled
 Cinzel Decorative OFL notice. Liberation fonts are a system dependency.
 Photos and theme data are not in this package; install the matching Devout
-Omarchy theme separately. Preview release; photo distribution is a separate
-rights gate and is not asserted here.
+Omarchy theme separately. The maintainer's separate artwork-distribution
+decision is recorded in `docs/ASSET_RIGHTS.md`; the package does not contain
+or relicense those photos.
 
-Desktop integration is a separate explicit operator action:
-`devout --install-integration`, optionally `--allow-config-symlinks` after
-reviewing the two config leaf links. No hook runs it during package install.
+Desktop integration is a separate explicit operator action. Prefer the
+Git-managed standalone plugin and native `devout --install-shortcuts`,
+optionally `--allow-config-symlinks` after reviewing the bindings leaf link.
+Legacy `--install-integration` remains supported for existing native-owned
+setups but must not be layered over a Git-managed plugin. No hook runs either
+installer during package installation.
 `devout --uninstall-integration` removes only hash-matching created files and
 unchanged managed config contributions. It preserves user edits by refusing
 ambiguous removal. Backups and manifest live outside package ownership in
@@ -35,6 +40,31 @@ ambiguous removal. Backups and manifest live outside package ownership in
 Only current Devout routes background shortcuts to the picker; other themes
 use stock `omarchy menu toggle background`, not background cycling. There is
 no universal wallpaper watcher. Reload/validation remains an operator step.
+
+### Store-compatible integration (v0.2.3+)
+
+The source adds `devout --install-shortcuts` for a separately Git-managed
+marketplace plugin. This mode owns only the background helper and bindings
+block (plus its private receipt/backups); it does not inspect the plugin path,
+`devout-open`, shell JSON or bar placement. Its receipt has `mode: shortcuts`.
+`devout --uninstall-integration` recognizes that receipt and likewise leaves
+the plugin and shell alone, even if their configuration is missing or invalid.
+
+Legacy receipts without a mode still manage the old full integration. A switch
+between modes requires explicit uninstall before install. Uninstall the legacy
+integration while its files are intact **before** adding the marketplace
+checkout; matching bytes do not authorize adopting a Git-managed plugin. The
+candidate refuses `.git` takeovers and ambiguous/modified plugin ownership
+before configuration changes. Do not bypass that refusal by deleting state.
+Native locks do not serialize external plugin-manager or editor operations;
+do not run migration concurrently with either.
+
+`--allow-config-symlinks` in shortcut-only mode authorizes the bindings leaf
+only. Targets that alias plugin/shell, helpers or integration state are refused.
+The same durable pending intent and manual-recovery protocol below apply to
+both modes. These changes start with native v0.2.3; earlier packages do not
+have shortcut-only mode. See `docs/INSTALLATION.md` for the explicit one-time
+migration and independent native/plugin/theme updates on desktop and laptop.
 
 ## Interrupted integration: stop and recover, do not retry blindly
 

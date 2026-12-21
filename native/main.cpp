@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
   bool cli = false;
   for (int i = 1; i < argc; ++i) {
     QString a = QString::fromLocal8Bit(argv[i]);
-    if (QStringList{"--list", "--status", "--render", "--install-integration",
+    if (QStringList{"--list", "--status", "--render", "--install-integration", "--install-shortcuts",
                     "--uninstall-integration", "--allow-config-symlinks",
                     "--help", "-h", "--version", "-v"}
             .contains(a))
@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
   app.setApplicationName("Devout");
   app.setOrganizationName("coak");
   app.setDesktopFileName("org.coak.Devout");
-  app.setApplicationVersion("0.2.2");
+  app.setApplicationVersion("0.2.3");
   QQuickStyle::setStyle("Basic");
   QCommandLineParser p;
   p.setApplicationDescription(
@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
   p.addOption({"target-size",
                "Quote render canvas in physical pixels (render only)",
                "WIDTHxHEIGHT"});
-  for (auto name : {"list", "status", "render", "install-integration",
+  for (auto name : {"list", "status", "render", "install-integration", "install-shortcuts",
                     "uninstall-integration"})
     p.addOption({name, QString("Explicit ") + name + " mode"});
   p.addOption({"allow-config-symlinks", "Explicitly authorize safe config-leaf "
@@ -72,20 +72,20 @@ int main(int argc, char **argv) {
       return 0;
     }
     if (p.isSet("version")) {
-      QTextStream(stdout) << "Devout 0.2.2\n";
+      QTextStream(stdout) << "Devout 0.2.3\n";
       return 0;
     }
     int modes = 0;
-    for (auto n : {"list", "status", "render", "install-integration",
+    for (auto n : {"list", "status", "render", "install-integration", "install-shortcuts",
                    "uninstall-integration"})
       if (p.isSet(n))
         ++modes;
     if (modes > 1 || !p.positionalArguments().isEmpty())
       throw std::runtime_error(
           "Choose one mode; positional arguments are not accepted");
-    if (p.isSet("allow-config-symlinks") && !p.isSet("install-integration"))
+    if (p.isSet("allow-config-symlinks") && !p.isSet("install-integration") && !p.isSet("install-shortcuts"))
       throw std::runtime_error(
-          "--allow-config-symlinks requires --install-integration");
+          "--allow-config-symlinks requires --install-integration or --install-shortcuts");
     QSize targetSize;
     if (p.isSet("target-size")) {
       const auto match =
@@ -97,6 +97,12 @@ int main(int argc, char **argv) {
         throw std::runtime_error("--target-size requires --render and "
                                  "WIDTHxHEIGHT (1-16384 per side)");
       targetSize = QSize(match.captured(1).toInt(), match.captured(2).toInt());
+    }
+    if (p.isSet("install-shortcuts")) {
+      DesktopIntegration::installShortcuts(QDir::homePath(),
+                                           p.isSet("allow-config-symlinks"));
+      QTextStream(stdout) << "Devout shortcuts installed\n";
+      return 0;
     }
     if (p.isSet("install-integration")) {
       DesktopIntegration::install(QDir::homePath(),

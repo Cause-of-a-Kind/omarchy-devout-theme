@@ -9,7 +9,7 @@ out=$(cd -- "$out" && pwd -P)
 case "$out/" in "$root/"*) printf '%s\n' 'Output must be outside the source tree' >&2; exit 1;; esac
 work=$(mktemp -d "$TMPDIR/devout-package-XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-stage="$work/devout-0.2.2"
+stage="$work/devout-0.2.3"
 # No recursive repository copy: no theme photos, private words, cache or state.
 files=(LICENSE
  native/integration.h native/integration.cpp native/integration.pri native/integration.qrc
@@ -41,9 +41,9 @@ done
 # Ignore ambient tar/gzip options so callers cannot silently alter the closure.
 env -u TAR_OPTIONS LC_ALL=C tar --sort=name --format=gnu --mtime=@0 \
   --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
-  -C "$work" -cf - devout-0.2.2 | env -u GZIP gzip -n > "$work/devout-0.2.2.tar.gz"
+  -C "$work" -cf - devout-0.2.3 | env -u GZIP gzip -n > "$work/devout-0.2.3.tar.gz"
 export DEVOUT_SOURCE_SHA256
-DEVOUT_SOURCE_SHA256=$(sha256sum "$work/devout-0.2.2.tar.gz")
+DEVOUT_SOURCE_SHA256=$(sha256sum "$work/devout-0.2.3.tar.gz")
 DEVOUT_SOURCE_SHA256=${DEVOUT_SOURCE_SHA256%% *}
 # Materialize the local release recipe's checksum, so the adjacent bundle can
 # be rebuilt with plain makepkg without retaining a caller environment variable.
@@ -54,9 +54,9 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   esac
 done < "$root/native/packaging/PKGBUILD" > "$work/PKGBUILD"
 (cd "$work"; makepkg --cleanbuild --noconfirm)
-cp -- "$work/devout-0.2.2.tar.gz" "$out/"
+cp -- "$work/devout-0.2.3.tar.gz" "$out/"
 cp -- "$work/PKGBUILD" "$out/PKGBUILD"
-printf '%s  %s\n' "$DEVOUT_SOURCE_SHA256" devout-0.2.2.tar.gz > "$out/SOURCE.sha256"
+printf '%s  %s\n' "$DEVOUT_SOURCE_SHA256" devout-0.2.3.tar.gz > "$out/SOURCE.sha256"
 cp -- "$work/"*.pkg.tar.zst "$out/"
 (cd "$out"; sha256sum ./*.pkg.tar.zst > PACKAGES.sha256)
 printf 'Built package(s) in %s\n' "$out"

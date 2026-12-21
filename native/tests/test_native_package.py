@@ -18,6 +18,16 @@ def archive_bytes(archive, name):
 
 
 class NativePackageTests(unittest.TestCase):
+    def test_release_version_consistency(self):
+        main = (ROOT / 'native/main.cpp').read_text()
+        updater = (ROOT / 'native/update.cpp').read_text()
+        recipe = (ROOT / 'native/packaging/PKGBUILD').read_text()
+        self.assertIn('app.setApplicationVersion("0.2.3");', main)
+        self.assertIn('"Devout 0.2.3\\n"', main)
+        self.assertEqual(updater.count('return "0.2.3-0";'), 2)
+        self.assertIn('"Devout-updater/0.2.3"', updater)
+        self.assertIn('pkgver=0.2.3\n', recipe)
+
     def test_native_only_normalized_source_closure(self):
         with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='devout-source-test-') as tmp:
             base = Path(tmp)
@@ -54,24 +64,24 @@ class NativePackageTests(unittest.TestCase):
                     members = archive.getmembers()
                     names = [m.name for m in members]
                     self.assertFalse(any('/companion/' in n for n in names), names)
-                    self.assertTrue(all(n.startswith('devout-0.2.2') for n in names))
+                    self.assertTrue(all(n.startswith('devout-0.2.3') for n in names))
                     for name in ('CinzelDecorative-Regular.ttf', 'OFL.txt', 'provenance.json'):
                         rel = 'native/assets/fonts/' + name
-                        data = archive_bytes(archive, 'devout-0.2.2/' + rel)
+                        data = archive_bytes(archive, 'devout-0.2.3/' + rel)
                         self.assertEqual(data, (ROOT / rel).read_bytes())
                     for rel in ('native/update.h', 'native/update.cpp', 'native/tests/test_update.cpp', 'native/tests/update-tests.pro'):
-                        self.assertEqual(archive_bytes(archive, 'devout-0.2.2/' + rel), (ROOT / rel).read_bytes())
-                    recipe = archive_bytes(archive, 'devout-0.2.2/native/packaging/PKGBUILD')
+                        self.assertEqual(archive_bytes(archive, 'devout-0.2.3/' + rel), (ROOT / rel).read_bytes())
+                    recipe = archive_bytes(archive, 'devout-0.2.3/native/packaging/PKGBUILD')
                     self.assertIn(b'for suite in renderer store controller integration update;', recipe)
-                    qrc = archive_bytes(archive, 'devout-0.2.2/native/renderer.qrc')
+                    qrc = archive_bytes(archive, 'devout-0.2.3/native/renderer.qrc')
                     self.assertNotIn(b'companion', qrc)
                     for member in members:
                         self.assertEqual((member.uid, member.gid, member.mtime), (0, 0, 0))
                         self.assertEqual(member.mode, 0o755 if member.isdir() else 0o644)
-                    manifest = archive_bytes(archive, 'devout-0.2.2/SOURCE-MANIFEST.sha256').decode()
+                    manifest = archive_bytes(archive, 'devout-0.2.3/SOURCE-MANIFEST.sha256').decode()
                     for line in manifest.splitlines():
                         digest, rel = line.split('  ', 1)
-                        self.assertEqual(hashlib.sha256(archive_bytes(archive, 'devout-0.2.2/' + rel)).hexdigest(), digest)
+                        self.assertEqual(hashlib.sha256(archive_bytes(archive, 'devout-0.2.3/' + rel)).hexdigest(), digest)
                     self.assertFalse(any(n.endswith(('.pyc', 'state.json')) for n in names))
             self.assertEqual(archives[0], archives[1], 'Source archive depends on timestamps or modes')
 
